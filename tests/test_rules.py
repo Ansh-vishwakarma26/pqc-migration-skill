@@ -124,6 +124,19 @@ class TestRules(unittest.TestCase):
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "neg"), [])
         self.assertNotIn("ecc-keygen", [f["rule"] for f in neg_findings if f["file"] == "MlDsaKeys.java"])
 
+    def test_old_runtime_matches_eol_ruby_and_php(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "old-runtime", "pos"), [])
+        by_file = {f["file"]: f for f in pos_findings if f["rule"] == "old-runtime"}
+        self.assertIn("Dockerfile.ruby", by_file)
+        self.assertEqual(by_file["Dockerfile.ruby"]["lines"], [1, 2])
+        self.assertIn("Dockerfile.php", by_file)
+        self.assertEqual(by_file["Dockerfile.php"]["lines"], [1, 2])
+
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "old-runtime", "neg"), [])
+        neg_files = {f["file"] for f in neg_findings if f["rule"] == "old-runtime"}
+        self.assertNotIn("Dockerfile.ruby", neg_files)
+        self.assertNotIn("Dockerfile.php", neg_files)
+
 
 if __name__ == "__main__":
     unittest.main()
