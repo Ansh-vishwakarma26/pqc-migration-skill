@@ -117,6 +117,13 @@ class TestRules(unittest.TestCase):
         enc_neg, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-encrypt", "neg"), [])
         self.assertNotIn("rsa-encrypt", [f["rule"] for f in enc_neg if f["file"] == "AesGcmOnly.cs"])
 
+    def test_java_edwards_keypair_generator(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "pos"), [])
+        java = next(f for f in pos_findings if f["rule"] == "ecc-keygen" and f["file"] == "EdwardsKeys.java")
+        self.assertEqual(java["lines"], [5, 6, 7])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "neg"), [])
+        self.assertNotIn("ecc-keygen", [f["rule"] for f in neg_findings if f["file"] == "MlDsaKeys.java"])
+
 
 if __name__ == "__main__":
     unittest.main()
