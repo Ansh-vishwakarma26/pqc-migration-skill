@@ -64,7 +64,8 @@ RULES = [
 
     # ---- Encryption with asymmetric keys (HNDL) ----
     ("rsa-encrypt", "encryption", "HIGH",
-     r"(\bpublicEncrypt|\bprivateDecrypt|RSA/ECB|RSA/NONE|Cipher\.getInstance\(\s*[\"']RSA|\bPKCS1_OAEP|\bPKCS1_v1_5|\bpadding\.OAEP\b|\bRSAEncryptionPadding\b|\bEncryptOAEP|\bDecryptOAEP|\bEncryptPKCS1v15|\bOAEPWith|\bRSA_public_encrypt|\bRSA_private_decrypt|\brsa\.encrypt|\brsa\.decrypt|\bJSEncrypt|RSA-OAEP|RSA1_5|RSA-OAEP-256|\bopenssl_public_encrypt|\bopenssl_private_decrypt|\.public_encrypt\b|\.private_decrypt\b|\bPkcs1v15Encrypt|Oaep::new)",
+     r"(\bpublicEncrypt|\bprivateDecrypt|RSA/ECB|RSA/NONE|Cipher\.getInstance\(\s*[\"']RSA|\bPKCS1_OAEP|\bPKCS1_v1_5|\bpadding\.OAEP\b|\bRSAEncryptionPadding\b|\bEncryptOAEP|\bDecryptOAEP|\bEncryptPKCS1v15|\bOAEPWith|"
+     r"\bRSA_public_encrypt|\bRSA_private_decrypt|\brsa\.encrypt|\brsa\.decrypt|\bJSEncrypt|RSA-OAEP|RSA1_5|RSA-OAEP-256|\bopenssl_public_encrypt|\bopenssl_private_decrypt|\.public_encrypt\b|\.private_decrypt\b|\bPkcs1v15Encrypt|Oaep::new)",
      "RSA used to encrypt data or wrap keys. Harvestable. Move to hybrid KEM (ML-KEM + AES-256-GCM, e.g. HPKE).", None),
     ("pgp-encrypt", "encryption", "HIGH",
      r"(\bopenpgp\.Encrypt|\bopenpgp\.ReadMessage|go-crypto/openpgp|\bopenpgpjs\b|\bPGPainless\b|org\.bouncycastle\.openpgp|\bpython-gnupg\b|\bgnupg\.GPG\b|\bgpg\s+(?:-e|--encrypt|-d|--decrypt)\b)",
