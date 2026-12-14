@@ -107,6 +107,23 @@ class TestRules(unittest.TestCase):
         ruby_rules = [f["rule"] for f in neg_findings if f["file"] == "openssl.rb"]
         self.assertNotIn("ecc-keygen", ruby_rules)
 
+    def test_csharp_tls_and_rsa_padding(self):
+        tls_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "pos"), [])
+        self.assertIn("tls-protocols", [f["rule"] for f in tls_pos if f["file"] == "TlsConfig.cs"])
+        tls_neg, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "neg"), [])
+        self.assertNotIn("tls-protocols", [f["rule"] for f in tls_neg if f["file"] == "Tls13Only.cs"])
+        enc_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-encrypt", "pos"), [])
+        self.assertIn("rsa-encrypt", [f["rule"] for f in enc_pos if f["file"] == "RsaPadding.cs"])
+        enc_neg, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-encrypt", "neg"), [])
+        self.assertNotIn("rsa-encrypt", [f["rule"] for f in enc_neg if f["file"] == "AesGcmOnly.cs"])
+
+    def test_java_edwards_keypair_generator(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "pos"), [])
+        java = next(f for f in pos_findings if f["rule"] == "ecc-keygen" and f["file"] == "EdwardsKeys.java")
+        self.assertEqual(java["lines"], [5, 6, 7])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "neg"), [])
+        self.assertNotIn("ecc-keygen", [f["rule"] for f in neg_findings if f["file"] == "MlDsaKeys.java"])
+
 
 if __name__ == "__main__":
     unittest.main()
