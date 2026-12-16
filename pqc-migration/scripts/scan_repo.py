@@ -39,7 +39,7 @@ MANIFESTS = ["package.json", "requirements*.txt", "pyproject.toml", "Pipfile",
              "setup.py", "setup.cfg",
              "go.mod", "pom.xml", "build.gradle*", "Cargo.toml", "Gemfile",
              "composer.json", "*.csproj", "Directory.Packages.props"]
-DOCKER_FILES = ["Dockerfile*", "Containerfile*", "docker-compose*.yml", "docker-compose*.yaml"]
+DOCKER_FILES = ["Dockerfile*", "*.dockerfile", "Containerfile*", "docker-compose*.yml", "docker-compose*.yaml"]
 
 # (id, category, severity, regex, note, optional filename globs)
 RULES = [

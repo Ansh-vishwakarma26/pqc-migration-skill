@@ -49,6 +49,16 @@ class TestRules(unittest.TestCase):
                 else:
                     self.assertNotIn("old-runtime", got, f"--platform FROM wrongly flagged; got {got}")
 
+    def test_old_runtime_scans_dockerfile_extension(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "app.dockerfile"), "w", encoding="utf-8") as fh:
+                fh.write("FROM python:3.8-slim\n")
+            findings, _ = scan_repo.scan(tmp, [])
+            got = {(f["file"], f["rule"]) for f in findings}
+            self.assertIn(("app.dockerfile", "old-runtime"), got,
+                          f"*.dockerfile not scanned for old-runtime; got {got}")
+
     def test_crypto_libs_rust_node_and_no_redos(self):
         import time
         pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "crypto-libs", "pos"), [])
