@@ -100,6 +100,16 @@ class TestRules(unittest.TestCase):
                 else:
                     self.assertNotIn("old-runtime", got, f"--platform FROM wrongly flagged; got {got}")
 
+    def test_old_runtime_scans_dockerfile_extension(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "app.dockerfile"), "w", encoding="utf-8") as fh:
+                fh.write("FROM python:3.8-slim\n")
+            findings, _ = scan_repo.scan(tmp, [])
+            got = {(f["file"], f["rule"]) for f in findings}
+            self.assertIn(("app.dockerfile", "old-runtime"), got,
+                          f"*.dockerfile not scanned for old-runtime; got {got}")
+
     def test_crypto_libs_rust_node_and_no_redos(self):
         import time
         pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "crypto-libs", "pos"), [])
@@ -126,6 +136,15 @@ class TestRules(unittest.TestCase):
                       f"x25519_dalek import not flagged as kex-ecdh; kex.rs got {rs_rules}")
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "kex-ecdh", "neg"), [])
         self.assertNotIn("kem.rs", [f["file"] for f in neg_findings if f["rule"] == "kex-ecdh"])
+
+    def test_kex_ecdh_matches_node_diffie_hellman(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "kex-ecdh", "pos"), [])
+        js_lines = sorted(n for f in pos_findings
+                          if f["file"] == "dh_node.js" and f["rule"] == "kex-ecdh" for n in f["lines"])
+        self.assertEqual(js_lines, [3, 4],
+                         f"crypto.createDiffieHellman / crypto.diffieHellman not flagged; dh_node.js got lines {js_lines}")
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "kex-ecdh", "neg"), [])
+        self.assertNotIn("hash_node.js", [f["file"] for f in neg_findings if f["rule"] == "kex-ecdh"])
 
     def test_rsa_sign_skips_public_key_lines(self):
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "neg"), [])
