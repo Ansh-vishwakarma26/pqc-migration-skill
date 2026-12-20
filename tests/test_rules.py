@@ -207,6 +207,25 @@ class TestRules(unittest.TestCase):
         self.assertNotIn("Dockerfile.ruby", neg_files)
         self.assertNotIn("Dockerfile.php", neg_files)
 
+    def test_java_ec_gen_parameter_spec(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "pos"), [])
+        self.assertIn("ecc-keygen", [f["rule"] for f in pos_findings if f["file"] == "EcSpec.java"])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "neg"), [])
+        self.assertNotIn("ecc-keygen", [f["rule"] for f in neg_findings if f["file"] == "KemSpec.java"])
+
+    def test_rust_rustls_tls12(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "pos"), [])
+        self.assertIn("tls-protocols", [f["rule"] for f in pos_findings if f["file"] == "rustls_tls12.rs"])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "neg"), [])
+        self.assertNotIn("tls-protocols", [f["rule"] for f in neg_findings if f["file"] == "rustls_tls13.rs"])
+
+    def test_go_ecdsa_and_ed25519_sign(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "pos"), [])
+        go = next(f for f in pos_findings if f["rule"] == "rsa-sign" and f["file"] == "go_ecdsa_ed25519.go")
+        self.assertEqual(go["lines"], [10, 11, 12])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "neg"), [])
+        self.assertNotIn("rsa-sign", [f["rule"] for f in neg_findings if f["file"] == "go_hmac.go"])
+
 
 if __name__ == "__main__":
     unittest.main()
