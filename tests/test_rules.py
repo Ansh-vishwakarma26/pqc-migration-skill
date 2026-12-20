@@ -207,6 +207,12 @@ class TestRules(unittest.TestCase):
         self.assertNotIn("Dockerfile.ruby", neg_files)
         self.assertNotIn("Dockerfile.php", neg_files)
 
+    def test_java_ec_gen_parameter_spec(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "pos"), [])
+        self.assertIn("ecc-keygen", [f["rule"] for f in pos_findings if f["file"] == "EcSpec.java"])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "neg"), [])
+        self.assertNotIn("ecc-keygen", [f["rule"] for f in neg_findings if f["file"] == "KemSpec.java"])
+
 
 if __name__ == "__main__":
     unittest.main()
