@@ -219,6 +219,13 @@ class TestRules(unittest.TestCase):
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "neg"), [])
         self.assertNotIn("tls-protocols", [f["rule"] for f in neg_findings if f["file"] == "rustls_tls13.rs"])
 
+    def test_go_ecdsa_and_ed25519_sign(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "pos"), [])
+        go = next(f for f in pos_findings if f["rule"] == "rsa-sign" and f["file"] == "go_ecdsa_ed25519.go")
+        self.assertEqual(go["lines"], [10, 11, 12])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "neg"), [])
+        self.assertNotIn("rsa-sign", [f["rule"] for f in neg_findings if f["file"] == "go_hmac.go"])
+
 
 if __name__ == "__main__":
     unittest.main()
