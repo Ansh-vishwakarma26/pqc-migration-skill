@@ -213,6 +213,12 @@ class TestRules(unittest.TestCase):
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "neg"), [])
         self.assertNotIn("ecc-keygen", [f["rule"] for f in neg_findings if f["file"] == "KemSpec.java"])
 
+    def test_rust_rustls_tls12(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "pos"), [])
+        self.assertIn("tls-protocols", [f["rule"] for f in pos_findings if f["file"] == "rustls_tls12.rs"])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "neg"), [])
+        self.assertNotIn("tls-protocols", [f["rule"] for f in neg_findings if f["file"] == "rustls_tls13.rs"])
+
 
 if __name__ == "__main__":
     unittest.main()
