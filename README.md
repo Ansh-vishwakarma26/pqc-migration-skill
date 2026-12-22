@@ -26,6 +26,11 @@ The ECC key inventory includes PyCryptodome's `Crypto.PublicKey.ECC` module
 and `from Crypto.PublicKey import ECC` imports. A bare `ECC.generate()` from
 an unrelated module does not identify a cryptographic dependency.
 
+The `dsa-keygen` rule flags DSA key or parameter generation in Python, Java,
+.NET, Node.js, and OpenSSL commands. For `openssl dsaparam`, it requires a literal
+parameter size or `-genkey`. It reports source and infrastructure matches as
+`MEDIUM`, with the scanner's usual downweighting for comments and docs.
+
 ---
 
 ## Triage Model
@@ -36,6 +41,42 @@ an unrelated module does not identify a cryptographic dependency.
 | **Plan** | Long-lived signatures (code/firmware/doc signing, internal CA roots), 10+ year secrets | Schedule and pick tech (`ML-DSA-65` / `SLH-DSA`) |
 | **Stay agile** | JWT signing, public TLS certificates, short-lived auth | Make algorithm configurable; wait for ecosystem |
 | **Ignore** | Symmetric crypto (`AES-256`, `SHA-2/3`, `HS256`), test fixtures, vendored code | Note and skip |
+
+---
+
+## Why Use `pqc-migration`?
+
+- **Focused triage, not regex noise:** Separates urgent confidentiality risks (TLS key exchange, RSA-OAEP / ECDH encryption exposed to "harvest now, decrypt later") from lower-urgency short-lived tokens (`RS256` JWTs) and skips symmetric primitives (`AES-256-GCM`, `SHA-256`, `HS256`).
+- **Saves AI tokens and avoids overclaiming:** In benchmarks (below), structured scanning + triage reduces average input tokens by **~68%** (`64.1k` vs `203.1k` unguided) with **0 false alarms** and **0 overclaiming**.
+- **Zero dependencies & CI-friendly:** Runs offline with Python 3.8+ stdlib only, supports `.pqcignore` (with required `# <reason>` audit trail), `--fail-on`, and `--json` output.
+
+### Example: How It Helps on a Real Codebase
+
+Running the scanner on `tests/fixtures/sample_repo` (which contains an Nginx config, a Go RSA key generator, a Node.js JWT signer, and symmetric AES-GCM code):
+
+```bash
+python pqc-migration/scripts/scan_repo.py tests/fixtures/sample_repo
+```
+
+```text
+# PQC readiness scan
+
+Files scanned: 4  |  Unique findings: 5  |  HIGH: 3  MEDIUM: 2  LOW: 0  INFO: 0
+
+- **[HIGH] kex-ecdh** (infra:1): `nginx.conf:2`
+- **[HIGH] tls-groups** (infra:1): `nginx.conf:2`
+- **[HIGH] tls-protocols** (infra:1): `nginx.conf:1`
+- **[MEDIUM] jwt-sig** (src:1): `jwt.js:1`
+- **[MEDIUM] rsa-keygen** (src:1): `app.go:3`
+
+_Heuristic scan: review each hit in context before acting._
+```
+
+**What this gives your team immediately:**
+1. **`nginx.conf` (`HIGH` — Do now):** TLS protocol and group settings (`TLSv1.2`, `X25519:P-256`) are flagged at the top so you prioritize enabling TLS 1.3 + `X25519MLKEM768` first.
+2. **`app.go` (`MEDIUM` — Inventory):** Classical RSA key generation is inventoried without blocking symmetric `AES-256-GCM` code (which is cleanly skipped).
+3. **`jwt.js` (`MEDIUM` — Stay agile):** Short-lived `RS256` JWT signing is separated from urgent confidentiality fixes so you keep algorithms configurable instead of chasing false alarms.
+4. **Live verification:** After updating Nginx, `python pqc-migration/scripts/check_tls.py https://your-host:443` verifies whether `X25519MLKEM768` is actually negotiated on the wire.
 
 ---
 
@@ -85,7 +126,7 @@ python pqc-migration/scripts/check_tls.py https://example.com:443
 python pqc-migration/scripts/check_tls.py https://[::1]:443 --allow-private
 ```
 
-The scanner's `--json` and `--full` output modes are mutually exclusive. `--max-per-rule N` requires `--full` and a positive `N`; repeat `--exclude GLOB` to skip paths (a leading `./` is accepted). It skips common generated caches (`.pytest_cache`, `.mypy_cache`, `.ruff_cache`) and lockfiles such as `uv.lock`. Old-runtime findings include Node.js 6–20 and Go 1.0–1.23 container image tags.
+The scanner's `--json` and `--full` output modes are mutually exclusive. `--max-per-rule N` requires `--full` and a positive `N`; repeat `--exclude GLOB` to skip paths (a leading `./` is accepted). It skips common generated caches (`.pytest_cache`, `.mypy_cache`, `.ruff_cache`) and lockfiles such as `uv.lock`. Old-runtime findings include Node.js 6–20, Go 1.0–1.23, Ruby 2, and PHP 7 container image tags.
 
 IPv6 targets must be bracketed, for example `[::1]` or `https://[::1]:443`. Bare IPv6 targets return a usage error with a bracketing hint.
 
@@ -176,6 +217,18 @@ Antigravity (`/pqc-migration`, `/pqc-scan`, `/pqc-tls`, `/pqc-expand`) has been 
 ## Contributing
 
 Fork the repository, branch from **`develop`**, and open all pull requests against **`develop`** (not `main`; `develop` is promoted to `main` for releases). Run `python tools/check.py` locally before pushing and see [CONTRIBUTING.md](CONTRIBUTING.md) for the full checklist.
+
+---
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=sujalmallick%2Fpqc-migration-skill&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sujalmallick/pqc-migration-skill&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sujalmallick/pqc-migration-skill&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=sujalmallick/pqc-migration-skill&type=date&legend=top-left" />
+ </picture>
+</a>
 
 ---
 
