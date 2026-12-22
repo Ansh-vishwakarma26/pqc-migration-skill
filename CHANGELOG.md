@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## v0.1.0-beta.4 (2026-12-22)
+- **CLI & installer hardening**:
+  - `check_tls.py`: accept valid FQDNs with trailing root dot (`#202`) and reject targets with an empty port (`#213`).
+  - `scan_repo.py`: accept case-insensitive `--fail-on` severities (`#185`), exclude `pqc-report-full.md` (`#253`), and classify `__mocks__/`, `cypress/`, and `__snapshots__/` paths as `tests` (`#216`, `#246`).
+  - `install_commands.py`: reject regular-file blockers in target paths instead of crashing (`#193`).
+- **Scanner rules & language coverage**:
+  - Add `dsa-keygen` rule for Python, Java, .NET, Node.js, and OpenSSL CLI (`#244`).
+  - Expand `ecc-keygen` for PyCryptodome `Crypto.PublicKey.ECC` (`#194`), Ruby `OpenSSL::PKey::EC` (`#191`), Java `KeyPairGenerator` (`Ed25519`/`Ed448`/`EdDSA`) (`#232`) and `ECGenParameterSpec` (`#252`).
+  - Expand `kex-ecdh` for Rust `x25519_dalek` (`#190`) and Node.js `crypto.diffieHellman` (`#239`).
+  - Expand `rsa-encrypt` for Python `padding.OAEP` (`#214`) and C# `RSAEncryptionPadding` (`#232`).
+  - Expand `rsa-sign` for Python `padding.PSS` (`#214`), PyCryptodome `pkcs1_15`/`pss` (`#227`), Go `ecdsa`/`ed25519` `Sign`/`Verify` (`#252`), and skip `ecdsa-sha2` public-key lines (`#214`).
+  - Expand `codesign` for `cosign attest` (`#214`), `tls-protocols` for C# `SslProtocols.Tls12` (`#232`) and Rust `rustls::version::TLS12` (`#252`), `old-runtime` for EOL `ruby:2` and `php:7` (`#220`) plus `*.dockerfile` (`#217`), and `crypto-libs` for `k256`, `elliptic`, and `tweetnacl` (`#261`).
+- **Docs & CI**:
+  - Update `README.md` with live Antigravity status and `--allow-private` (`#195`), a "Why Use" walkthrough (`#258`), and Star History chart (`#237`); bump `actions/checkout` (`#240`) and `actions/setup-python` (`#241`).
+
 ## v0.1.0-beta.3 (2026-12-11)
 - **Security & CLI hardening**:
   - `check_tls.py`: reject shell metacharacters in `parse_target()` (`#94`) and require `--allow-private` (with warning) for private, loopback, and link-local targets (`#96`).
