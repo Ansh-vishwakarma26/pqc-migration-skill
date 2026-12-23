@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- `check_tls.py`: parse full certificate chain (`cert_chain` for leaf + intermediates) and add `--origin` to compare edge vs. origin TLS capabilities with shared SSRF/DNS-rebinding validation.
+- `tools/check_report.py` & `action.yml`: add 7-block report format validator (with good/bad fixtures) and reusable composite GitHub Action (`action.yml`) supporting SARIF upload.
 - `graph.py` / `scan_repo.py`: add `--graph` (`--graph-format json|mermaid`) cryptographic dependency graph builder and contextual risk scoring (`exposure`, `urgency`, `bucket`, `risk_score`).
 - `ast_python.py` / `scan_repo.py`: add stdlib Python `ast` pass to detect aliased crypto imports/calls, suppress docstring false positives, and extract Python import edges (with `SyntaxError` regex fallback).
 - `scan_repo.py`: add `curvePreferences` to `tls-groups` for Traefik `TLSOption` and Helm `.tpl` templates (`#14`).
