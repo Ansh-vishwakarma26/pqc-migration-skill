@@ -49,7 +49,7 @@ RULES = [
      r"(\b(?:createECDH|createDiffieHellman|ECDH|ECDiffieHellman|X25519|x25519|x25519_dalek|dh\.generate_parameters|KeyAgreement\.getInstance)\b|crypto/ecdh|\becdh\.(?:P256|P384|P521)\(\)|\bcrypto\.diffieHellman\b)",
      "Classical key agreement. Use a hybrid (X25519MLKEM768) or ML-KEM instead.", None),
     ("tls-groups", "key-exchange", "HIGH",
-     r"(ssl_ecdh_curve|ssl_conf_command\s+Groups|SSLOpenSSLConfCmd\s+Groups|ecdhCurve|ecdh_curves|CurvePreferences|supported_groups|^\s*curves\s+[A-Za-z0-9:_-]+|\bcurves\s+(?:X25519|P-256|P-384|P-521|prime256v1|secp\d+r\d|ffdhe\d+|X448)\b)",
+     r"(ssl_ecdh_curve|ssl_conf_command\s+Groups|SSLOpenSSLConfCmd\s+Groups|ecdhCurve|ecdh_curves|CurvePreferences|curvePreferences|supported_groups|^\s*curves\s+[A-Za-z0-9:_-]+|\bcurves\s+(?:X25519|P-256|P-384|P-521|prime256v1|secp\d+r\d|ffdhe\d+|X448)\b)",
      "TLS group/curve config. Make sure X25519MLKEM768 is listed first (needs TLS 1.3 + OpenSSL 3.5+/BoringSSL/Go 1.24+).", None),
     ("tls-protocols", "key-exchange", "HIGH",
      r"(ssl_protocols[^;\n]*|(min_?version|MinVersion|tls_minimum_protocol_version|minProtocolVersion|ssl-min-ver)[^\n]*TLS[^\n]*|MaxVersion\s*[:=]\s*[^\n]*(?:VersionTLS1[012]\b|TLSv?1[._][012]\b|Tls1[012]\b|TLS1_[012]\b)|ssl_min_version[^\n]*|nginx\.ingress\.kubernetes\.io/ssl-protocols[^\n]*|protocols\s+tls1\.[012]\b|TLSv1\.[012]\b|TLSv1_[012]\b|TLSv1\.2\b|TLS1_(?:[12]_)?VERSION\b|\bSslProtocols\.Tls1[012]?\b|\brustls::version::TLS1[012]\b)",
@@ -407,14 +407,28 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
             continue
         files_scanned += 1
         path_type = classify_path(rel)
-        for lineno, line in enumerate(text.splitlines(), 1):
+        py_parsed, py_string_lines, py_ast_hits = False, set(), []
+        if fn.endswith(".py"):
+            scripts_dir = os.path.dirname(os.path.abspath(__file__))
+            if scripts_dir not in sys.path:
+                sys.path.insert(0, scripts_dir)
+            import ast_python
+            py_parsed, py_string_lines, py_ast_hits, _ = ast_python.analyze_python(text)
+        file_lines = text.splitlines()
+        for lineno, line in enumerate(file_lines, 1):
             if len(line) > MAX_LINE_LEN:
                 _record_skip(skipped, "long_lines")
                 if long_line_skips is not None:
                     long_line_skips.append(rel.replace("\\", "/"))
                 continue
+            if py_parsed and lineno in py_string_lines:
+                continue
             line_code = INLINE_COMMENT.sub("", line)
             line_is_pq = bool(PQ_LINE.search(line_code))
+            if not line_is_pq and line_code.rstrip().endswith(":") and lineno < len(file_lines):
+                nxt = INLINE_COMMENT.sub("", file_lines[lineno])
+                if nxt.lstrip().startswith("-") and PQ_LINE.search(nxt):
+                    line_is_pq = True
             line_has_tls13 = bool(TLS13_LINE.search(line_code))
             is_comment = bool(COMMENT_LINE.match(line))
             for rid, cat, sev, rx, note, globs in COMPILED:
@@ -472,6 +486,42 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
                             deduped[key]["severity"] = cur_sev
                             deduped[key]["line"] = lineno
                             deduped[key]["snippet"] = snippet[:140]
+        if py_parsed and py_ast_hits:
+            rules_by_id = {r[0]: r for r in RULES}
+            for ast_rid, ast_lineno, _ in py_ast_hits:
+                if ast_rid not in rules_by_id:
+                    continue
+                _, cat, cur_sev, _, cur_note, _ = rules_by_id[ast_rid]
+                if path_type in ("tests", "docs", "vendored"):
+                    confidence = "low"
+                    if ast_rid not in ("pqc-present", "tls-groups-pq", "key-files"):
+                        cur_sev = "INFO"
+                elif cur_sev in ("HIGH", "MEDIUM"):
+                    confidence = "high"
+                else:
+                    confidence = "medium"
+                raw_ln = file_lines[ast_lineno - 1].strip() if 1 <= ast_lineno <= len(file_lines) else ""
+                snippet = redact_secrets(raw_ln)
+                key = (ast_rid, rel)
+                if key not in deduped:
+                    deduped[key] = {
+                        "rule": ast_rid,
+                        "category": cat,
+                        "severity": cur_sev,
+                        "confidence": confidence,
+                        "path_type": path_type,
+                        "file": rel.replace("\\", "/"),
+                        "line": ast_lineno,
+                        "lines": [ast_lineno],
+                        "count": 1,
+                        "snippet": snippet[:140],
+                        "note": cur_note,
+                    }
+                else:
+                    if ast_lineno not in deduped[key]["lines"]:
+                        deduped[key]["lines"].append(ast_lineno)
+                        deduped[key]["lines"].sort()
+                        deduped[key]["count"] += 1
     return list(deduped.values()), files_scanned
 
 
