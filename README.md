@@ -111,6 +111,8 @@ Use a project directory for `--dest`. The installer creates it if needed and exi
 | `/pqc-expand <BLOCK>` | `/pqc:expand <BLOCK>` | Follow-up after `/pqc-scan` to drill into one block (`VERDICT`, `DO NOW`, `PLAN LATER`, `KEEP FLEXIBLE`, `SKIPPED`, `VERIFY`, `NOT CHECKED`) with file-by-file fixes. | `/pqc-expand DO NOW` |
 | `/pqc-migration` | *(Antigravity / Agent Skills)* | General PQC readiness or migration questions in agents that support Agent Skills discovery. | `/pqc-migration audit auth/` |
 
+**Recommended workflow:** Run `/pqc-scan .` first to get the prioritized 7-block summary and `pqc-report-full.md`, follow up with `/pqc-expand DO NOW` for concrete fixes on the highest-risk items, and run `/pqc-tls https://your-host:443` after deploying TLS changes to verify `X25519MLKEM768` on the wire.
+
 ### 3. Run the Scripts Directly
 
 ```bash
