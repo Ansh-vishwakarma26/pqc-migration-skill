@@ -729,6 +729,9 @@ def main():
     output_mode.add_argument("--full", action="store_true", help="show full per-rule file list in markdown")
     output_mode.add_argument("--sarif", action="store_true", help="output SARIF 2.1.0 JSON instead of markdown")
     output_mode.add_argument("--cbom", action="store_true", help="output CycloneDX 1.6 CBOM JSON instead of markdown")
+    output_mode.add_argument("--graph", action="store_true", help="output cryptographic dependency graph and risk scores")
+    ap.add_argument("--graph-format", choices=["json", "mermaid"], default="json",
+                    help="format for --graph output (default: json)")
     ap.add_argument("--max-per-rule", type=int, default=None,
                     help="cap hits shown per rule in --full markdown (default: unlimited)")
     ap.add_argument("--exclude", action="append", default=[], help="glob to skip (repeatable)")
@@ -783,6 +786,16 @@ def main():
             sys.path.insert(0, scripts_dir)
         import cbom
         print(json.dumps(cbom.build_cbom(findings, root, n), indent=2))
+    elif args.graph:
+        scripts_dir = os.path.dirname(os.path.abspath(__file__))
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import graph
+        graph_data = graph.build_graph(findings, root, n)
+        if args.graph_format == "mermaid":
+            print(graph.render_mermaid(graph_data))
+        else:
+            print(json.dumps(graph_data, indent=2))
     elif args.full:
         print(render_markdown(findings, n, args.max_per_rule, pqcignore_hits, is_repo_local, long_line_skips, skipped_counts))
     else:

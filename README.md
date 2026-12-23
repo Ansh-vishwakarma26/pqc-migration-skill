@@ -127,6 +127,7 @@ python pqc-migration/scripts/scan_repo.py /path/to/repo --full
 python pqc-migration/scripts/scan_repo.py /path/to/repo --json
 python pqc-migration/scripts/scan_repo.py /path/to/repo --sarif   # SARIF 2.1.0 for GitHub Code Scanning
 python pqc-migration/scripts/scan_repo.py /path/to/repo --cbom    # CycloneDX 1.6 CBOM + lockfile deps
+python pqc-migration/scripts/scan_repo.py /path/to/repo --graph --graph-format mermaid  # Dependency graph & risk scores
 
 # Probe a live TLS endpoint (requires local OpenSSL 3.5+ to test X25519MLKEM768)
 python pqc-migration/scripts/check_tls.py https://example.com:443
