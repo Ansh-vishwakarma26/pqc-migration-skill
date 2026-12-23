@@ -54,9 +54,10 @@ def parse_handshake(text):
     m = re.search(r"Cipher\s*:\s*(\S+)", text) or re.search(r"Cipher is\s+(\S+)", text)
     if m:
         info["cipher"] = m.group(1)
-    pem = re.search(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", text, re.S)
-    if pem:
-        info["_pem"] = pem.group(0)
+    pems = re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", text, re.S)
+    if pems:
+        info["_pem"] = pems[0]
+        info["_pems"] = pems
     return info
 
 
@@ -67,6 +68,9 @@ def handshake_succeeded(info):
 def parse_cert(pem):
     rc, out = run(["openssl", "x509", "-noout", "-text"], stdin=pem.encode())
     info = {}
+    m = re.search(r"Subject:\s*(.+)", out)
+    if m:
+        info["subject"] = m.group(1).strip()
     m = re.search(r"Public Key Algorithm:\s*(\S+)", out)
     if m:
         info["cert_key_algorithm"] = m.group(1)
@@ -164,9 +168,15 @@ def check(host, port, connect_host=None):
             result["notes"].append(f"Classical handshake works: {info.get('protocol')}, group {info.get('group', '?')}.")
 
     pem = info.pop("_pem", None)
+    pems = info.pop("_pems", None) or ([pem] if pem else [])
     result.update({k: v for k, v in info.items()})
-    if pem:
-        result.update(parse_cert(pem))
+    if pems:
+        leaf_info = parse_cert(pems[0])
+        result.update({k: v for k, v in leaf_info.items() if k != "subject"})
+        chain = [leaf_info]
+        for inter_pem in pems[1:]:
+            chain.append(parse_cert(inter_pem))
+        result["cert_chain"] = chain
         algo = result.get("cert_key_algorithm", "")
         if "rsa" in algo.lower() or "ec" in algo.lower() or "ed25519" in algo.lower():
             result["notes"].append(
@@ -281,6 +291,33 @@ def parse_target(target):
     return host, port
 
 
+def _validate_target(raw_target, allow_private):
+    """Parse target and validate literal and resolved IPs against private ranges."""
+    host, port = parse_target(raw_target)
+    connect_host = None
+    if is_private_target(host):
+        if not allow_private:
+            raise ValueError(
+                f"target {host!r} is a private/loopback/link-local address; pass --allow-private to probe it"
+            )
+        print(f"warning: probing private/loopback/link-local target {host}:{port}", file=sys.stderr)
+    else:
+        resolved_ips, non_public_ips = resolve_target_ips(host, port)
+        if non_public_ips:
+            if not allow_private:
+                raise ValueError(
+                    f"target {host!r} resolved to non-public address {non_public_ips[0]!r}; "
+                    "pass --allow-private to probe it"
+                )
+            print(
+                f"warning: probing target {host}:{port} resolved to non-public IP {non_public_ips[0]}",
+                file=sys.stderr,
+            )
+        if resolved_ips:
+            connect_host = resolved_ips[0]
+    return host, port, connect_host
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -289,6 +326,7 @@ def main():
             pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("target", help="host, host:port, [ipv6]:port, or https://host:port/path")
+    ap.add_argument("--origin", help="optional origin host/URL to compare edge vs origin TLS")
     ap.add_argument("--json", action="store_true", help="output JSON instead of text")
     ap.add_argument(
         "--allow-private",
@@ -298,37 +336,16 @@ def main():
     args = ap.parse_args()
 
     try:
-        host, port = parse_target(args.target)
+        host, port, connect_host = _validate_target(args.target, args.allow_private)
+        origin_target = _validate_target(args.origin, args.allow_private) if args.origin else None
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    connect_host = None
-    if is_private_target(host):
-        if not args.allow_private:
-            print(
-                f"error: target {host!r} is a private/loopback/link-local address; "
-                "pass --allow-private to probe it",
-                file=sys.stderr,
-            )
-            return 2
-        print(f"warning: probing private/loopback/link-local target {host}:{port}", file=sys.stderr)
-    else:
-        resolved_ips, non_public_ips = resolve_target_ips(host, port)
-        if non_public_ips:
-            if not args.allow_private:
-                print(
-                    f"error: target {host!r} resolved to non-public address {non_public_ips[0]!r}; "
-                    "pass --allow-private to probe it",
-                    file=sys.stderr,
-                )
-                return 2
-            print(
-                f"warning: probing target {host}:{port} resolved to non-public IP {non_public_ips[0]}",
-                file=sys.stderr,
-            )
-        if resolved_ips:
-            connect_host = resolved_ips[0]
+
     res = check(host, port, connect_host=connect_host) if connect_host else check(host, port)
+    if origin_target:
+        ohost, oport, oconn = origin_target
+        res["origin"] = check(ohost, oport, connect_host=oconn) if oconn else check(ohost, oport)
 
     if args.json:
         print(json.dumps(res, indent=2))
@@ -339,9 +356,17 @@ def main():
                   "cert_key_algorithm", "cert_key_bits", "cert_curve", "cert_signature", "cert_expires"):
             if k in res:
                 print(f"{k}: {res[k]}")
+        if res.get("cert_chain"):
+            print(f"cert_chain: {len(res['cert_chain'])} certificate(s)")
         for n in res["notes"]:
             print(f"- {n}")
-    return 0 if res["verdict"] in ("PQ_KEY_EXCHANGE_OK", "UNTESTABLE_LOCALLY") else 1
+        if "origin" in res:
+            orig = res["origin"]
+            print(f"# Origin TLS check: {orig['host']}:{orig['port']}")
+            print(f"Origin Verdict: {orig['verdict']}")
+    ok_verdicts = ("PQ_KEY_EXCHANGE_OK", "UNTESTABLE_LOCALLY")
+    ok = res["verdict"] in ok_verdicts and ("origin" not in res or res["origin"]["verdict"] in ok_verdicts)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

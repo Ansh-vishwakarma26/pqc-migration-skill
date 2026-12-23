@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import sys
@@ -155,6 +156,48 @@ class TestCheckTLS(unittest.TestCase):
         cmd = run_mock.call_args[0][0]
         self.assertEqual(cmd[cmd.index("-connect") + 1], "93.184.216.34:443")
         self.assertEqual(cmd[cmd.index("-servername") + 1], "example.com")
+
+    def test_multi_cert_chain_and_origin_flag(self):
+        chain_out = (
+            PQ_OUT
+            + "-----BEGIN CERTIFICATE-----\nLEAF\n-----END CERTIFICATE-----\n"
+            + "-----BEGIN CERTIFICATE-----\nINTERMEDIATE\n-----END CERTIFICATE-----\n"
+        )
+        with mock.patch.object(check_tls.shutil, "which", return_value="openssl"):
+            with mock.patch.object(check_tls, "openssl_version", return_value=((3, 5, 0), "OpenSSL 3.5.0")):
+                with mock.patch.object(check_tls, "handshake", return_value=(0, chain_out)):
+                    with mock.patch.object(
+                        check_tls,
+                        "parse_cert",
+                        side_effect=[
+                            {"subject": "CN=leaf.example", "cert_key_algorithm": "id-ecPublicKey", "cert_key_bits": 256},
+                            {"subject": "CN=inter.ca", "cert_key_algorithm": "rsaEncryption", "cert_key_bits": 2048},
+                        ],
+                    ):
+                        res = check_tls.check("example.com", 443)
+        self.assertEqual(len(res["cert_chain"]), 2)
+        self.assertEqual(res["cert_chain"][0]["subject"], "CN=leaf.example")
+        self.assertEqual(res["cert_chain"][1]["subject"], "CN=inter.ca")
+
+        import io
+        buf = io.StringIO()
+        with mock.patch.object(check_tls, "resolve_target_ips", return_value=(["93.184.216.34"], [])):
+            with mock.patch.object(
+                check_tls,
+                "check",
+                side_effect=[
+                    {"host": "edge.example.com", "port": 443, "verdict": "PQ_KEY_EXCHANGE_OK", "notes": []},
+                    {"host": "origin.example.com", "port": 8443, "verdict": "CLASSICAL_ONLY", "notes": []},
+                ],
+            ):
+                with mock.patch.object(sys, "argv", [
+                    "check_tls.py", "edge.example.com", "--origin", "origin.example.com:8443", "--json"
+                ]):
+                    with mock.patch.object(sys, "stdout", buf):
+                        rc = check_tls.main()
+        self.assertEqual(rc, 1)
+        data = json.loads(buf.getvalue())
+        self.assertEqual(data["origin"]["verdict"], "CLASSICAL_ONLY")
 
     def test_live_tls_optional(self):
         if os.environ.get("PQC_LIVE") != "1":
