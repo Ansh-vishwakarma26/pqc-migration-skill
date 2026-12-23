@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- `scan_repo.py` / `cbom.py`: add `--cbom` output mode generating CycloneDX 1.6 CBOM JSON with crypto-asset inventory and offline lockfile dependency-version extraction (`package-lock.json`, `Cargo.lock`, `go.sum`, `uv.lock`, `poetry.lock`, `composer.lock`).
 - `check_tls.py`: validate resolved IP addresses via `socket.getaddrinfo` (blocking DNS rebinding to private/loopback/link-local IPs unless `--allow-private` is passed) and pin the validated IP when invoking `openssl s_client`.
 - `scan_repo.py`: add `--sarif` output mode (SARIF 2.1.0 JSON for GitHub Code Scanning).
 
