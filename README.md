@@ -102,10 +102,14 @@ python pqc-migration/scripts/install_commands.py --agent claude --dest /path/to/
 
 Use a project directory for `--dest`. The installer creates it if needed and exits with status 2 if the path is empty, whitespace-only, or points to a file.
 
-Commands:
-- `/pqc-scan [path]` (`/pqc:scan` in Gemini CLI, `$pqc-migration` in Codex): Audit a repository and deliver a migration plan.
-- `/pqc-tls <host[:port] | https://host:port>` (`/pqc:tls`): Probe a live server for hybrid `X25519MLKEM768` key exchange.
-- `/pqc-expand <BLOCK>` (`/pqc:expand`): Expand one block (`VERDICT`, `DO NOW`, `PLAN LATER`, `KEEP FLEXIBLE`, `SKIPPED`, `VERIFY`, `NOT CHECKED`) from the last report.
+#### Slash Commands (When & How to Use)
+
+| Command | Gemini CLI / Codex | When to use | Example |
+| :--- | :--- | :--- | :--- |
+| `/pqc-scan [path]` | `/pqc:scan [path]` / `$pqc-migration` | First-time audit of a repo (or subfolder); writes `pqc-report-full.md` and outputs a ~25-line 7-block migration plan. | `/pqc-scan .` |
+| `/pqc-tls <target>` | `/pqc:tls <target>` | After enabling TLS 1.3 + `X25519MLKEM768` on Nginx/Caddy/HAProxy/CDN, or to check any live endpoint. | `/pqc-tls https://example.com:443` |
+| `/pqc-expand <BLOCK>` | `/pqc:expand <BLOCK>` | Follow-up after `/pqc-scan` to drill into one block (`VERDICT`, `DO NOW`, `PLAN LATER`, `KEEP FLEXIBLE`, `SKIPPED`, `VERIFY`, `NOT CHECKED`) with file-by-file fixes. | `/pqc-expand DO NOW` |
+| `/pqc-migration` | *(Antigravity / Agent Skills)* | General PQC readiness or migration questions in agents that support Agent Skills discovery. | `/pqc-migration audit auth/` |
 
 ### 3. Run the Scripts Directly
 
@@ -119,6 +123,8 @@ python pqc-migration/scripts/scan_repo.py /path/to/repo
 python pqc-migration/scripts/scan_repo.py /path/to/repo --ignore-file /trusted/ci.pqcignore
 python pqc-migration/scripts/scan_repo.py /path/to/repo --full
 python pqc-migration/scripts/scan_repo.py /path/to/repo --json
+python pqc-migration/scripts/scan_repo.py /path/to/repo --sarif   # SARIF 2.1.0 for GitHub Code Scanning
+python pqc-migration/scripts/scan_repo.py /path/to/repo --cbom    # CycloneDX 1.6 CBOM + lockfile deps
 
 # Probe a live TLS endpoint (requires local OpenSSL 3.5+ to test X25519MLKEM768)
 python pqc-migration/scripts/check_tls.py https://example.com:443
