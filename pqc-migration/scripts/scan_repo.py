@@ -618,6 +618,54 @@ def render_markdown(findings, files_scanned, max_per_rule, pqcignore_hits=None, 
     return "\n".join(out)
 
 
+SARIF_LEVELS = {"HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
+
+
+def render_sarif(findings):
+    """Render findings as a SARIF 2.1.0 document."""
+    rules_meta = []
+    for rid, cat, sev, _, note, _ in RULES:
+        rules_meta.append({
+            "id": rid,
+            "name": rid,
+            "shortDescription": {"text": f"[{cat}] {rid}"},
+            "fullDescription": {"text": note},
+            "defaultConfiguration": {"level": SARIF_LEVELS.get(sev, "note")},
+        })
+    results = []
+    for f in findings:
+        msg = f"{f['note']} (matched: {f['snippet']})" if f.get("snippet") else f["note"]
+        results.append({
+            "ruleId": f["rule"],
+            "level": SARIF_LEVELS.get(f["severity"], "note"),
+            "message": {"text": msg},
+            "locations": [{
+                "physicalLocation": {
+                    "artifactLocation": {
+                        "uri": f["file"].replace("\\", "/"),
+                        "uriBaseId": "%SRCROOT%",
+                    },
+                    "region": {"startLine": f["line"]},
+                },
+            }],
+        })
+    sarif = {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {
+                "driver": {
+                    "name": "pqc-migration-scan",
+                    "informationUri": "https://github.com/sujalmallick/pqc-migration-skill",
+                    "rules": rules_meta,
+                },
+            },
+            "results": results,
+        }],
+    }
+    return json.dumps(sarif, indent=2)
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         try:  # Windows consoles default to a legacy codepage
@@ -629,6 +677,7 @@ def main():
     output_mode = ap.add_mutually_exclusive_group()
     output_mode.add_argument("--json", action="store_true", help="output JSON instead of markdown")
     output_mode.add_argument("--full", action="store_true", help="show full per-rule file list in markdown")
+    output_mode.add_argument("--sarif", action="store_true", help="output SARIF 2.1.0 JSON instead of markdown")
     ap.add_argument("--max-per-rule", type=int, default=None,
                     help="cap hits shown per rule in --full markdown (default: unlimited)")
     ap.add_argument("--exclude", action="append", default=[], help="glob to skip (repeatable)")
@@ -675,6 +724,8 @@ def main():
         if skipped_counts:
             payload["skipped"] = dict(sorted(skipped_counts.items()))
         print(json.dumps(payload, indent=2))
+    elif args.sarif:
+        print(render_sarif(findings))
     elif args.full:
         print(render_markdown(findings, n, args.max_per_rule, pqcignore_hits, is_repo_local, long_line_skips, skipped_counts))
     else:

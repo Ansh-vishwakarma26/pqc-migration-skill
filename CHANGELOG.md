@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- `check_tls.py`: validate resolved IP addresses via `socket.getaddrinfo` (blocking DNS rebinding to private/loopback/link-local IPs unless `--allow-private` is passed) and pin the validated IP when invoking `openssl s_client`.
+- `scan_repo.py`: add `--sarif` output mode (SARIF 2.1.0 JSON for GitHub Code Scanning).
 
 ## v0.1.0-beta.4 (2026-12-22)
 - **CLI & installer hardening**:
