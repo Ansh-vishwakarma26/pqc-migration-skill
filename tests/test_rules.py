@@ -229,6 +229,18 @@ class TestRules(unittest.TestCase):
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "neg"), [])
         self.assertNotIn("rsa-sign", [f["rule"] for f in neg_findings if f["file"] == "go_hmac.go"])
 
+    def test_traefik_tlsoption_curve_preferences_and_helm_tpl(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-groups", "pos"), [])
+        self.assertIn("tls-groups", [f["rule"] for f in pos_findings if f["file"] == "traefik_tlsoption.yaml"])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-groups", "neg"), [])
+        self.assertNotIn("tls-groups", [f["rule"] for f in neg_findings if f["file"] == "traefik_pq.yaml"])
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "_tls.tpl"), "w", encoding="utf-8") as fh:
+                fh.write("curvePreferences:\n  - CurveP256\n")
+            tpl_findings, _ = scan_repo.scan(tmp, [])
+            self.assertIn("tls-groups", [f["rule"] for f in tpl_findings if f["file"] == "_tls.tpl"])
+
 
 if __name__ == "__main__":
     unittest.main()
