@@ -16,6 +16,7 @@ Severity reflects "harvest now, decrypt later" (HNDL) risk:
 """
 import argparse
 import fnmatch
+import hashlib
 import json
 import os
 import re
@@ -34,6 +35,7 @@ SKIP_FILES = {
 }
 MAX_BYTES = 1_000_000
 MAX_LINE_LEN = 2000
+MAX_BASELINE_BYTES = 5_000_000
 SEV_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2, "INFO": 3}
 
 MANIFESTS = ["package.json", "requirements*.txt", "pyproject.toml", "Pipfile",
@@ -716,6 +718,44 @@ def render_sarif(findings):
     return json.dumps(sarif, indent=2)
 
 
+def finding_fingerprint(finding):
+    """Stable SHA-256 fingerprint for baseline matching using redacted snippet."""
+    snippet = " ".join(str(finding.get("snippet", "")).split())
+    payload = f"{finding.get('rule', '')}\0{finding.get('file', '')}\0{snippet}"
+    return hashlib.sha256(payload.encode("utf-8", errors="replace")).hexdigest()
+
+
+def write_baseline(path, findings):
+    """Write deterministic baseline JSON containing sorted finding fingerprints."""
+    fps = sorted({finding_fingerprint(f) for f in findings})
+    data = {"baseline_version": 1, "fingerprints": fps}
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(data, fh, indent=2)
+        fh.write("\n")
+
+
+def load_baseline(path):
+    """Load baseline JSON and return (set_of_fingerprints, error_message)."""
+    if not os.path.isfile(path):
+        return set(), f"baseline file not found: {path}"
+    try:
+        if os.path.getsize(path) > MAX_BASELINE_BYTES:
+            return set(), f"baseline file exceeds {MAX_BASELINE_BYTES} bytes: {path}"
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return set(), f"failed to read baseline file {path}: {exc}"
+    if not isinstance(data, dict) or data.get("baseline_version") != 1:
+        return set(), f"invalid baseline format (expected baseline_version: 1): {path}"
+    fps = data.get("fingerprints")
+    if not isinstance(fps, list) or not all(isinstance(x, str) for x in fps):
+        return set(), f"invalid baseline format (fingerprints must be a list of strings): {path}"
+    return set(fps), None
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         try:  # Windows consoles default to a legacy codepage
@@ -738,12 +778,16 @@ def main():
     ap.add_argument("--ignore-file", help="path to .pqcignore file (default: <repo>/.pqcignore)")
     ap.add_argument("--fail-on", type=str.upper, choices=["HIGH", "MEDIUM", "LOW"],
                     help="exit 1 if any finding at or above this severity (for CI)")
+    ap.add_argument("--baseline", help="path to baseline JSON; suppress matching existing findings")
+    ap.add_argument("--write-baseline", help="write current findings to a baseline JSON file")
     args = ap.parse_args()
 
     if args.max_per_rule is not None and args.max_per_rule <= 0:
         ap.error("--max-per-rule must be >= 1")
     if args.max_per_rule is not None and not args.full:
         ap.error("--max-per-rule requires --full")
+    if args.baseline and args.write_baseline:
+        ap.error("--baseline and --write-baseline cannot be used together")
 
     root = os.path.abspath(args.repo)
     if not os.path.isdir(root):
@@ -756,11 +800,27 @@ def main():
             print(f"error: .pqcignore: {err}", file=sys.stderr)
         return 2
 
+    baseline_fps = None
+    if args.baseline:
+        baseline_fps, baseline_err = load_baseline(args.baseline)
+        if baseline_err:
+            print(f"error: {baseline_err}", file=sys.stderr)
+            return 2
+
     pqcignore_hits = []
     long_line_skips = []
     skipped_counts = {}
     findings, n = scan(root, args.exclude, pqcignore_rules, pqcignore_hits, long_line_skips, skipped_counts)
     findings.sort(key=lambda f: (SEV_ORDER[f["severity"]], f["rule"], f["file"], f["line"]))
+
+    if args.write_baseline:
+        try:
+            write_baseline(args.write_baseline, findings)
+        except OSError as exc:
+            print(f"error: failed to write baseline: {exc}", file=sys.stderr)
+            return 2
+    if baseline_fps is not None:
+        findings = [f for f in findings if finding_fingerprint(f) not in baseline_fps]
 
     if args.json:
         payload = {"schema_version": 1, "files_scanned": n, "findings": findings}
