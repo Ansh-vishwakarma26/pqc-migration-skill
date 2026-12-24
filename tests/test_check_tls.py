@@ -102,14 +102,20 @@ class TestCheckTLS(unittest.TestCase):
         self.assertTrue(check_tls.is_private_target("localhost."))
 
     def test_private_target_requires_allow_private(self):
-        for priv in ("127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "::1", "fe80::1%eth0", "localhost"):
+        for priv in (
+            "127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1",
+            "169.254.169.254", "100.64.0.1", "::ffff:100.64.0.1",
+            "::1", "fe80::1%eth0", "localhost",
+        ):
             self.assertTrue(check_tls.is_private_target(priv), priv)
-        for pub in ("example.com", "1.1.1.1", "2606:4700:4700::1111"):
+        for pub in ("example.com", "1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"):
             self.assertFalse(check_tls.is_private_target(pub), pub)
 
         with mock.patch.object(sys, "argv", ["check_tls.py", "127.0.0.1:8443"]):
             self.assertEqual(check_tls.main(), 2)
         with mock.patch.object(sys, "argv", ["check_tls.py", "169.254.169.254"]):
+            self.assertEqual(check_tls.main(), 2)
+        with mock.patch.object(sys, "argv", ["check_tls.py", "100.64.0.1"]):
             self.assertEqual(check_tls.main(), 2)
         with mock.patch.object(sys, "argv", ["check_tls.py", "127.0.0.1:8443", "--allow-private", "--json"]):
             with mock.patch.object(check_tls, "check", return_value={"host": "127.0.0.1", "port": 8443, "verdict": "PQ_KEY_EXCHANGE_OK", "notes": []}):
