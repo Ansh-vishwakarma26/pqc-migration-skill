@@ -56,7 +56,7 @@ conversation matching. Pre-built slash commands live in `commands/` and delegate
 
 | Agent | Command syntax | File location (project / global) | Manual-only mechanism | Verification |
 |---|---|---|---|---|
-| **Claude Code** | `/pqc-scan`, `/pqc-tls`, `/pqc-expand` | `.claude/commands/` / `~/.claude/commands/` | Command files only + `disable-model-invocation: true` in `SKILL.md` | Format verified (`code.claude.com`); not live-invoked |
+| **Claude Code** | `/pqc-scan`, `/pqc-tls`, `/pqc-expand` | `.claude/commands/` / `~/.claude/commands/` | Command files only + `disable-model-invocation: true` in `SKILL.md` | Live-tested (805-file Strapi/Caddy/Azure repo) |
 | **Codex CLI** | `$pqc-migration` (or `/skills`) | `.codex/skills/pqc-migration/` / `~/.codex/skills/pqc-migration/` | `agents/openai.yaml` `allow_implicit_invocation: false` | Live-tested (Windows: `$pqc-migration`, `install_commands.py --agent codex`) |
 | **Gemini CLI** | `/pqc:scan`, `/pqc:tls`, `/pqc:expand` | `.gemini/commands/pqc/` / `~/.gemini/commands/pqc/` | `.toml` command files only (no auto-activating skill) | Format verified (`geminicli.com`); not live-invoked |
 | **Antigravity** | `/pqc-migration` | `.agents/skills/pqc-migration/` / `~/.gemini/config/skills/pqc-migration/` | Full skill bundle (`install_commands.py --agent antigravity --global`); legacy `global_workflows/` is deprecated | Live-tested (Windows: `/pqc-migration`, `/pqc-scan`, `/pqc-tls`, `/pqc-expand`) |
