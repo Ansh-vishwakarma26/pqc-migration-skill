@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- `scan_repo.py`, `SKILL.md`, `agent-setup.md`, `replacements.md`: add `INFO` `backup-upload` lead rule for outbound backup/storage uploads (`pg_dump`, `mysqldump`, `mongodump`, `azcopy`, `aws s3`, `az storage blob upload`, `gsutil`, `rclone`, `restic`, `borg`), fix contradictory `disable-model-invocation: true` wording in `agent-setup.md`, separate trailing prose from `$ARGUMENTS`/`{{args}}` in `pqc-scan`, and add exposure-aware triage, idempotent key-gen/DR rules, and `pqc-report-full.md` action-plan table columns.
 
 ## v0.1.0-beta.5 (2026-12-24)
 - **Security & TLS probing**:

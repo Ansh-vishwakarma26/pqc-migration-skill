@@ -35,8 +35,8 @@ tell the user the scanner is unreliable here. Setup help for other agents is in
 `references/agent-setup.md`.
 
 Route `$ARGUMENTS` when invoked as a slash command:
-- If `$ARGUMENTS` is a URL (`https://...`) or `host:port`, run `scripts/check_tls.py $ARGUMENTS`.
-- Otherwise treat `$ARGUMENTS` as a repository path (default `.`) and run `scripts/scan_repo.py` on it.
+- If `$ARGUMENTS` starts with a URL (`https://...`) or `host:port`, run `scripts/check_tls.py` on that target only.
+- Otherwise extract only the leading repository path (default `.`) and any CLI flags, and run `scripts/scan_repo.py` on it. Treat trailing natural-language text (for example `"scan this make migration guide"`) as instructions—never pass free text as the path argument.
 
 Run the scanner on the repo (stdlib Python, no installs; run `--help` on `scripts/scan_repo.py` or `scripts/check_tls.py` for CLI flags instead of reading script source):
 
@@ -80,8 +80,9 @@ Sort every confirmed finding into one bucket:
 | **Stay agile** | JWT signing, TLS certificates, short-lived auth | Make algorithm swappable; wait for ecosystem |
 | **Ignore** | Symmetric crypto, hashing, test fixtures, vendored code | Note and skip |
 
-Ask the user (once, briefly) only if it changes the plan: how long must the data stay
-secret, and where is TLS terminated.
+Before assigning **Do now**, check **exposure / interception risk** (public internet vs. same-region cloud private networking): same-region internal links are usually cheap hardening (**Plan**), not urgent **Do now**, unless policy requires otherwise.
+
+Ask the user (once, briefly) only if it changes the plan: how long must this data stay secret, where is TLS terminated, and is there PII (such as user email addresses) in outbound mail or backups?
 
 ### 3. Recommend replacements
 Read `references/replacements.md` for the mapping table, per-server config snippets, library
@@ -98,7 +99,7 @@ Load **only** the per-language reference file(s) for languages detected in the r
 - Other / Infra (C/C++, PHP, Ruby, Helm, K8s, Terraform, NGINX): `references/lang/other.md`
 
 ### 4. Deliver the plan
-Write the full findings inventory (all confirmed findings, exact `file:line`, config/code diffs, and verification steps) to `pqc-report-full.md`. `pqc-report-full.md` is the **single allowed file write**: state the exact path, prefer writing it outside the repo working tree (or ask first before writing inside the repo), and suggest adding `pqc-report-full.md` to `.gitignore` if placed in the repo.
+Write the full findings inventory (all confirmed findings, exact `file:line`, config/code diffs, verification steps, and a short action-plan table with columns `Item | Owner (TBD if unknown) | Effort (S/M/L) | Done criteria | Regression check` — e.g. a CI or monitoring check that fails if `X25519MLKEM768` is later disabled) to `pqc-report-full.md`. `pqc-report-full.md` is the **single allowed file write**: state the exact path, prefer writing it outside the repo working tree (or ask first before writing inside the repo), and suggest adding `pqc-report-full.md` to `.gitignore` if placed in the repo.
 
 In chat, keep the default report minimal, modular, and around ~25 lines (fits on one screen) in plain words. Use these 7 fixed blocks in order (skip a block only if empty):
 
@@ -137,8 +138,9 @@ Rules for this format:
   while its certificate is still RSA. Say precisely which half is done.
 - **Don't scare**: current quantum computers can't break RSA-2048. The reason to move now
   is recorded traffic and slow migrations, not an imminent break.
-- **Verify current facts** (browser/CA/library support changes fast) with a web search when
-  one is available, and say what you checked.
+- **Idempotent key generation & disaster recovery**: never give key-generation commands that overwrite an existing key when re-run (use `umask 077; [ -e <key> ] || ...`). Any backup-encryption change must include off-VM key backup, VM-rebuild restore steps, and failure alerting for scheduled jobs.
+- **Trace execution order**: do not claim a change breaks deploys or services without tracing the actual execution order in the script or unit file you read (for example, which script runs before another).
+- **Verify current facts** (browser/CA/library support changes fast) with a web search when one is available, prefer official vendor docs over third-party blog posts (mark secondary-only claims `(verify)`), and say what you checked.
 - **Don't guess version support**: never state that a specific package version, container image, or cloud service ships OpenSSL 3.5+ or PQC unless it is listed in `references/` with `last checked` within 6 months or verified in this session (doc fetch or command output); otherwise mark it inline as `(verify)` and put the check in `VERIFY`.
 - **Never print private key contents** from files the scanner flags. Recommend removing and
   rotating committed private keys.
