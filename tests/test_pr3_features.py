@@ -54,7 +54,7 @@ class TestRecallMultiOutputAndMetadata(unittest.TestCase):
             for f in scan_doc["findings"]:
                 rules_by_file.setdefault(f["file"], set()).add(f["rule"])
             self.assertIn("kex-ecdh", rules_by_file.get("lib.rs", set()))
-            self.assertIn("asymmetric-sign", rules_by_file.get("lib.rs", set()))
+            self.assertIn("rsa-sign", rules_by_file.get("lib.rs", set()))
             self.assertIn("ecc-keygen", rules_by_file.get("auth.go", set()))
             self.assertIn("jwt-sig", rules_by_file.get("token.ts", set()))
 

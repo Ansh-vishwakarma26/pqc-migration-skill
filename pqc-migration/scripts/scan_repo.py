@@ -104,8 +104,8 @@ RULES = [
     # ---- Signatures ----
     ("jwt-sig", "signature", "MEDIUM",
      r"(\b(?:RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA|jwtVerify|SignJWT|createRemoteJWKSet|importPKCS8|importSPKI|importJWK)\b|(?:SUPPORTED_ALGORITHM_IDS|pubKeyCredParams)[^\n]*\[[^\]]*(?:-7|-8|-257|-35|-36|-37)\b)",
-     "JWT/JOSE/WebAuthn signature algorithm. Short-lived auth tokens: lower urgency. Keep the algorithm configurable.", None),
-    ("asymmetric-sign", "signature", "MEDIUM",
+     "JWT/JOSE signature algorithm. Short-lived auth tokens: lower urgency. Keep the algorithm configurable.", None),
+    ("rsa-sign", "signature", "MEDIUM",
      r"(SignPKCS1v15|VerifyPKCS1v15|SignPSS|VerifyPSS|\bpadding\.PSS\b|SHA\d+withRSA|SHA\d+withECDSA|createSign\(|createVerify\(|RSA_sign|rsa\.sign|rsa\.verify|\becdsa\.(?:Sign(?:ASN1)?|Verify(?:ASN1)?)\(|\bx509\.(?:(?:SHA(?:1|256|384|512)|MD5)WithRSA(?:PSS)?|ECDSAWithSHA(?:1|256|384|512)|DSAWithSHA(?:1|256)|PureEd25519)\b|\bed25519\.(?:Sign|Verify)\(|aws_lc_rs::signature::(?:EcdsaKeyPair|Ed25519KeyPair|RsaKeyPair)|ring::signature|"
      r"Crypto\.Signature\.(?:pkcs1_15|pss)\b|from\s+Crypto\.Signature\s+import\s+(?:[^\n#]*,\s*)?(?:pkcs1_15|pss)\b|ssh-rsa(?!\s+AAAA)|ecdsa-sha2(?!-\S+\s+AAAA)(?!\s+AAAA))",
      "Classical asymmetric signing/verification. Long-lived signatures (code, firmware, documents) are higher priority.", None),
@@ -184,11 +184,11 @@ _RULE_KEYWORDS = {
     "jwt-sig": ("rs256", "rs384", "rs512", "ps256", "ps384", "ps512", "es256", "es384", "es512", "eddsa",
                 "jwtverify", "signjwt", "createremotejwkset", "importpkcs8", "importspki", "importjwk",
                 "supported_algorithm_ids", "pubkeycredparams"),
-    "asymmetric-sign": ("signpkcs1v15", "verifypkcs1v15", "signpss", "verifypss", "padding.pss",
-                        "withrsa", "withecdsa", "createsign(", "createverify(", "rsa_sign",
-                        "rsa.sign", "rsa.verify", "ecdsa.", "x509.", "ed25519.",
-                        "aws_lc_rs::signature", "ring::signature",
-                        "crypto.signature", "ssh-rsa", "ecdsa-sha2"),
+    "rsa-sign": ("signpkcs1v15", "verifypkcs1v15", "signpss", "verifypss", "padding.pss",
+                 "withrsa", "withecdsa", "createsign(", "createverify(", "rsa_sign",
+                 "rsa.sign", "rsa.verify", "ecdsa.", "x509.", "ed25519.",
+                 "aws_lc_rs::signature", "ring::signature",
+                 "crypto.signature", "ssh-rsa", "ecdsa-sha2"),
     "codesign": ("gpg", "cosign", "signtool", "jarsigner", "codesign", "minisign", "openssl"),
     "key-files": ("-----begin", "ssh-rsa aaaa", "ecdsa-sha2-nistp", "ssh-ed25519 aaaa"),
     "crypto-libs": ("crypto", "jwt", "jose", "jwk", "pgp", "gpg", "ssl", "tls", "rsa", "ecdsa",
@@ -1057,13 +1057,12 @@ def main():
     if baseline_fps is not None:
         findings = [f for f in findings if finding_fingerprint(f) not in baseline_fps]
 
-    def _build_json_payload():
-        payload = {
-            "schema_version": 1,
-            "skill_version": SKILL_VERSION,
-            "files_scanned": n,
-            "findings": findings,
-        }
+    def _build_json_payload(include_skill_version=False):
+        payload = {"schema_version": 1}
+        if include_skill_version:
+            payload["skill_version"] = SKILL_VERSION
+        payload["files_scanned"] = n
+        payload["findings"] = findings
         if is_repo_local:
             payload["pqcignore_source"] = "repo-local ignore file applied"
         ignored = summarize_pqcignore(pqcignore_hits)
@@ -1093,7 +1092,7 @@ def main():
         sys.path.insert(0, scripts_dir)
 
     if args.json_out:
-        _write_out(args.json_out, json.dumps(_build_json_payload(), indent=2))
+        _write_out(args.json_out, json.dumps(_build_json_payload(include_skill_version=True), indent=2))
     if args.sarif_out:
         _write_out(args.sarif_out, render_sarif(findings))
     if args.cbom_out:

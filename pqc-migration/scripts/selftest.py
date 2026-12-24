@@ -28,7 +28,7 @@ CASES = [
      {"rsa-keygen", "rsa-encrypt", "ecc-keygen"}, set()),
     ("java/Keys.java", 'KeyPairGenerator.getInstance("RSA");\nSignature.getInstance("SHA256withRSA");\n'
                        'KeyAgreement.getInstance("ECDH");\n',
-     {"rsa-keygen", "asymmetric-sign", "kex-ecdh"}, set()),
+     {"rsa-keygen", "rsa-sign", "kex-ecdh"}, set()),
     ("cs/Keys.cs", 'var r = new RSACryptoServiceProvider(2048);\n', {"rsa-keygen"}, set()),
     ("php/enc.php", 'openssl_public_encrypt($d, $out, $pub);\n', {"rsa-encrypt"}, set()),
     ("rb/keys.rb", 'key = OpenSSL::PKey::RSA.new(2048)\nct = key.public_encrypt(data)\npt = key.private_decrypt(ct)\n',

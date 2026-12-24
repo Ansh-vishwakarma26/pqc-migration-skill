@@ -44,7 +44,7 @@ PRIMITIVE_MAP = {
     "ecc-keygen": ("algorithm", "signature"),
     "dsa-keygen": ("algorithm", "signature"),
     "jwt-sig": ("algorithm", "signature"),
-    "asymmetric-sign": ("algorithm", "signature"),
+    "rsa-sign": ("algorithm", "signature"),
     "codesign": ("algorithm", "signature"),
     "key-files": ("related-crypto-material", "other"),
     "crypto-libs": ("related-crypto-material", "other"),

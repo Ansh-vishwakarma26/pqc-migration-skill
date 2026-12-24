@@ -7,7 +7,7 @@ body:
     id: rule_id
     attributes:
       label: Rule ID or category reported
-      placeholder: "e.g. tls-groups, asymmetric-sign"
+      placeholder: "e.g. tls-groups, rsa-sign"
     validations:
       required: true
   - type: input
