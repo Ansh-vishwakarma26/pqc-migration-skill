@@ -16,7 +16,8 @@ def score_finding(finding):
     sev = finding.get("severity", "INFO")
     conf = finding.get("confidence", "medium")
 
-    if path_type == "infra":
+    rel_file = finding.get("file", "").replace("\\", "/")
+    if path_type == "infra" and not rel_file.startswith(".github/"):
         exposure = "external"
     elif path_type in ("tests", "docs", "vendored"):
         exposure = "non_prod"
@@ -32,7 +33,12 @@ def score_finding(finding):
     else:
         urgency = "inventory"
 
-    if conf == "low" or path_type in ("tests", "docs", "vendored") or rule in ("pqc-present", "tls-groups-pq"):
+    if (
+        conf == "low"
+        or path_type in ("tests", "docs", "vendored")
+        or rule in ("pqc-present", "tls-groups-pq")
+        or sev == "INFO"
+    ):
         bucket = "SKIPPED"
     elif urgency == "confidentiality_hndl" and sev in ("HIGH", "MEDIUM"):
         bucket = "DO NOW"
@@ -52,17 +58,10 @@ def score_finding(finding):
 
 
 def _collect_python_edges(repo_root, findings, skip_dirs):
-    scripts_dir = os.path.dirname(os.path.abspath(__file__))
-    import ast_python  # noqa: F401
     py_files = sorted({f["file"].replace("\\", "/") for f in findings if f["file"].endswith(".py")})
     if not py_files:
-        for dp, dns, fns in os.walk(repo_root, followlinks=False):
-            dns[:] = sorted(d for d in dns if d not in skip_dirs)
-            for fn in sorted(fns):
-                if fn.endswith(".py"):
-                    full = os.path.join(dp, fn)
-                    if not os.path.islink(full):
-                        py_files.append(os.path.relpath(full, repo_root).replace("\\", "/"))
+        return []
+    import ast_python  # noqa: F401
     edges = []
     seen = set()
     for rel in py_files:
@@ -89,7 +88,6 @@ def _collect_python_edges(repo_root, findings, skip_dirs):
                     "symbol": sym,
                     "line": ln,
                 })
-    del scripts_dir
     return edges
 
 
@@ -131,7 +129,7 @@ def build_graph(findings, repo_root, files_scanned):
     deps = cbom.extract_lockfile_deps(repo_root, skip_dirs)
     for d in deps:
         lf_id = f"file:{d['lockfile']}"
-        lib_id = f"lib:{d['ecosystem']}:{d['name']}"
+        lib_id = f"lib:{d['ecosystem']}:{d['name']}@{d['version']}"
         if lf_id not in nodes:
             nodes[lf_id] = {"id": lf_id, "kind": "lockfile", "label": d["lockfile"]}
         if lib_id not in nodes:
@@ -197,5 +195,6 @@ def render_mermaid(graph_data):
             lbl = e["pqc_status"]
         else:
             lbl = e.get("symbol", e["relation"])
+        lbl = str(lbl).replace('"', "#quot;")
         lines.append(f'    {src} -->|"{lbl}"| {dst}')
     return "\n".join(lines)
