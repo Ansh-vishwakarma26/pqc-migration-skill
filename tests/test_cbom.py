@@ -134,6 +134,57 @@ class TestCBOM(unittest.TestCase):
             self.assertEqual(asset["cryptoProperties"]["algorithmProperties"]["primitive"], "signature")
             self.assertEqual(asset["name"], "ML-DSA-65")
 
+    def test_extracts_yarn_pnpm_pipfile_and_gemfile_locks(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "yarn.lock"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '# yarn lockfile v1\n\n'
+                    'jsonwebtoken@^9.0.0:\n'
+                    '  version "9.0.2"\n\n'
+                    '"jose@npm:^4.13.1":\n'
+                    '  version: 4.15.9\n\n'
+                    'lodash@^4.17.21:\n'
+                    '  version "4.17.21"\n'
+                )
+            with open(os.path.join(d, "pnpm-lock.yaml"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "lockfileVersion: '9.0'\n"
+                    "packages:\n"
+                    "  node-forge@1.3.1:\n"
+                    "    resolution: {integrity: sha512-abc}\n"
+                    "  '@panva/hkdf@1.2.1':\n"
+                    "    resolution: {integrity: sha512-def}\n"
+                    "  express@4.19.2:\n"
+                    "    resolution: {integrity: sha512-ghi}\n"
+                )
+            with open(os.path.join(d, "Pipfile.lock"), "w", encoding="utf-8") as fh:
+                json.dump({
+                    "default": {"cryptography": {"version": "==44.0.2"}, "flask": {"version": "==3.0.0"}},
+                    "develop": {"pyjwt": {"version": "==2.10.1"}},
+                }, fh)
+            with open(os.path.join(d, "Gemfile.lock"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "GEM\n"
+                    "  remote: https://rubygems.org/\n"
+                    "  specs:\n"
+                    "    openssl (3.5.0)\n"
+                    "    rack (3.1.0)\n"
+                )
+
+            deps = cbom.extract_lockfile_deps(d, {".git"})
+            by_name = {x["name"]: x for x in deps}
+            self.assertEqual(
+                set(by_name),
+                {"jsonwebtoken", "jose", "node-forge", "cryptography", "pyjwt", "openssl"},
+            )
+            self.assertEqual(by_name["jsonwebtoken"]["version"], "9.0.2")
+            self.assertEqual(by_name["jose"]["version"], "4.15.9")
+            self.assertEqual(by_name["node-forge"]["pqc_status"], "classical_only")
+            self.assertEqual(by_name["cryptography"]["pqc_status"], "pqc_ready")
+            self.assertEqual(by_name["pyjwt"]["version"], "2.10.1")
+            self.assertEqual(by_name["openssl"]["pqc_status"], "pqc_ready")
+            self.assertEqual(by_name["openssl"]["purl"], "pkg:gem/openssl@3.5.0")
+
 
 if __name__ == "__main__":
     unittest.main()

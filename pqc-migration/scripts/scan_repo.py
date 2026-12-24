@@ -140,6 +140,11 @@ TLS_LABEL_MAP_LINE = re.compile(r"""\btls\.VersionTLS1[012]\s*:\s*["']TLSv?1""")
 _GO_STRUCT_TAG_LINE = re.compile(r"\bstring\s+`[^`]*(?:flag|cfg|json|yaml):")
 _GO_TLS_PARSER_CALL = re.compile(r"\b(?:ciphers\.TLSVersion|WithTLSMinVersion)\s*\(")
 _GO_MIN_TLS12 = re.compile(r"\bMinVersion\s*[:=]\s*tls\.VersionTLS12\b")
+_GO_MIN_VERSION_VAR = re.compile(r"\bMinVersion\s*[:=]\s*[A-Za-z_][A-Za-z0-9_.]*TLSMinVersion\b")
+_GO_CURVE_DYNAMIC_APPEND = re.compile(
+    r"\bCurvePreferences\s*=\s*append\s*\(\s*[^,]+,\s*(?!tls\.)[A-Za-z_][A-Za-z0-9_]*\s*\)"
+)
+_GO_CURVE_LEN_CHECK = re.compile(r"\blen\s*\([^)]*\bCurvePreferences\s*\)")
 _RUST_WIRE_CODE_LINE = re.compile(r"=>\s*0x[0-9a-fA-F]+\s*,?")
 _QUOTED_ERROR_JWT = re.compile(
     r"""["'][^"']*\b(?:failed to parse|cannot load|invalid pkcs|private key as|\bCA\b)[^"']*["']""",
@@ -591,6 +596,11 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
                         continue
                     if cur_rid == "jwt-sig" and _QUOTED_ERROR_JWT.search(line_code):
                         continue
+                    if cur_rid == "tls-groups" and fn.endswith(".go") and (
+                        _GO_CURVE_DYNAMIC_APPEND.search(line_code)
+                        or _GO_CURVE_LEN_CHECK.search(line_code)
+                    ):
+                        continue
                     if cur_rid in PQ_SUPPRESS:
                         if line_is_pq is None:
                             line_is_pq = bool(PQ_LINE.search(line_code))
@@ -612,7 +622,11 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
                     if cur_rid == "tls-protocols":
                         if TLS_LABEL_MAP_LINE.search(line_code):
                             continue
-                        if fn.endswith(".go") and (_GO_STRUCT_TAG_LINE.search(line) or _GO_TLS_PARSER_CALL.search(line_code)):
+                        if fn.endswith(".go") and (
+                            _GO_STRUCT_TAG_LINE.search(line)
+                            or _GO_TLS_PARSER_CALL.search(line_code)
+                            or _GO_MIN_VERSION_VAR.search(line_code)
+                        ):
                             continue
                         if line_has_tls13 is None:
                             line_has_tls13 = bool(TLS13_LINE.search(line_code))
