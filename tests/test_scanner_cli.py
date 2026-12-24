@@ -45,6 +45,36 @@ class TestScannerCLI(unittest.TestCase):
             r_med_exc = self._run(d, "--exclude", "b.conf", "--fail-on", "MEDIUM")
             self.assertEqual(r_med_exc.returncode, 1)
 
+    def test_inventory_outputs_share_default_skipped_directories(self):
+        with tempfile.TemporaryDirectory() as d:
+            for index, subdir in enumerate(("src", "nested/dist", "build", ".pytest_cache"), 1):
+                folder = os.path.join(d, subdir)
+                os.makedirs(folder)
+                with open(os.path.join(folder, "app.js"), "w", encoding="utf-8") as fh:
+                    fh.write("jwt.sign(p, k, { algorithm: 'RS256' });\n")
+                with open(os.path.join(folder, "package-lock.json"), "w", encoding="utf-8") as fh:
+                    json.dump({
+                        "lockfileVersion": 3,
+                        "packages": {"node_modules/jsonwebtoken": {"version": f"9.0.{index}"}},
+                    }, fh)
+
+            scan = self._run(d, "--json")
+            self.assertEqual(scan.returncode, 0, scan.stderr)
+            self.assertEqual({f["file"] for f in json.loads(scan.stdout)["findings"]}, {"src/app.js"})
+
+            bom = self._run(d, "--cbom")
+            self.assertEqual(bom.returncode, 0, bom.stderr)
+            libraries = [c for c in json.loads(bom.stdout)["components"] if c["type"] == "library"]
+            self.assertEqual([c["purl"] for c in libraries], ["pkg:npm/jsonwebtoken@9.0.1"])
+            properties = {p["name"]: p["value"] for p in libraries[0]["properties"]}
+            self.assertEqual(properties["pqc:lockfile"], "src/package-lock.json")
+
+            graph = self._run(d, "--graph")
+            self.assertEqual(graph.returncode, 0, graph.stderr)
+            nodes = json.loads(graph.stdout)["nodes"]
+            self.assertEqual([n["label"] for n in nodes if n["kind"] == "lockfile"], ["src/package-lock.json"])
+            self.assertEqual([n["id"] for n in nodes if n["kind"] == "library"], ["lib:npm:jsonwebtoken@9.0.1"])
+
     def test_fail_on_accepts_lowercase_and_mixed_case(self):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "a.js"), "w", encoding="utf-8") as fh:
