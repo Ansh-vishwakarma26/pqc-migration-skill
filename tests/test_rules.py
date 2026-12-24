@@ -229,6 +229,26 @@ class TestRules(unittest.TestCase):
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "neg"), [])
         self.assertNotIn("rsa-sign", [f["rule"] for f in neg_findings if f["file"] == "go_hmac.go"])
 
+    def test_traefik_tlsoption_curve_preferences_and_helm_tpl(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-groups", "pos"), [])
+        self.assertIn("tls-groups", [f["rule"] for f in pos_findings if f["file"] == "traefik_tlsoption.yaml"])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-groups", "neg"), [])
+        self.assertNotIn("tls-groups", [f["rule"] for f in neg_findings if f["file"] == "traefik_pq.yaml"])
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "_tls.tpl"), "w", encoding="utf-8") as fh:
+                fh.write("curvePreferences:\n  - CurveP256\n")
+            tpl_findings, _ = scan_repo.scan(tmp, [])
+            self.assertIn("tls-groups", [f["rule"] for f in tpl_findings if f["file"] == "_tls.tpl"])
+
+    def test_pqc_present_2026_tokens(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "pqc-present", "pos"), [])
+        pq_2026 = next(f for f in pos_findings if f["rule"] == "pqc-present" and f["file"] == "pq_2026.go")
+        self.assertEqual(pq_2026["lines"], [2, 3, 4, 5, 6, 7, 8])
+
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "pqc-present", "neg"), [])
+        self.assertNotIn("pqc-present", [f["rule"] for f in neg_findings])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- `scan_repo.py` & `action.yml`: add `--write-baseline` / `--baseline` ratchet mode (SHA-256 fingerprints of redacted snippets) and `--diff <base>` PR-only scanning with validated git refs (`shell=False`), and expose `baseline` and `diff` inputs in `action.yml`.
+- `check_tls.py`: parse full certificate chain (`cert_chain` for leaf + intermediates) and add `--origin` to compare edge vs. origin TLS capabilities with shared SSRF/DNS-rebinding validation.
+- `tools/check_report.py` & `action.yml`: add 7-block report format validator (with good/bad fixtures) and reusable composite GitHub Action (`action.yml`) supporting SARIF upload.
+- `graph.py` / `scan_repo.py`: add `--graph` (`--graph-format json|mermaid`) cryptographic dependency graph builder and contextual risk scoring (`exposure`, `urgency`, `bucket`, `risk_score`).
+- `ast_python.py` / `scan_repo.py`: add stdlib Python `ast` pass to detect aliased crypto imports/calls, suppress docstring false positives, and extract Python import edges (with `SyntaxError` regex fallback).
+- `scan_repo.py`: add `curvePreferences` to `tls-groups` for Traefik `TLSOption` and Helm `.tpl` templates (`#14`).
+- `scan_repo.py` / `cbom.py`: add `--cbom` output mode generating CycloneDX 1.6 CBOM JSON with crypto-asset inventory and offline lockfile dependency-version extraction (`package-lock.json`, `Cargo.lock`, `go.sum`, `uv.lock`, `poetry.lock`, `composer.lock`).
+- `check_tls.py`: validate resolved IP addresses via `socket.getaddrinfo` (blocking DNS rebinding to private/loopback/link-local IPs unless `--allow-private` is passed) and pin the validated IP when invoking `openssl s_client`.
+- `scan_repo.py`: add `--sarif` output mode (SARIF 2.1.0 JSON for GitHub Code Scanning).
 
 ## v0.1.0-beta.4 (2026-12-22)
 - **CLI & installer hardening**:
