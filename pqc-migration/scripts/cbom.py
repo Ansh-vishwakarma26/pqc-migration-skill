@@ -51,15 +51,22 @@ PRIMITIVE_MAP = {
 
 LOCKFILE_ECOSYSTEMS = {
     "package-lock.json": "npm",
+    "yarn.lock": "npm",
+    "pnpm-lock.yaml": "npm",
     "Cargo.lock": "cargo",
     "go.sum": "golang",
     "uv.lock": "pypi",
     "poetry.lock": "pypi",
+    "Pipfile.lock": "pypi",
     "composer.lock": "composer",
+    "Gemfile.lock": "gem",
 }
 
 _TOML_NAME_RX = re.compile(r'^\s*name\s*=\s*"([^"]+)"')
 _TOML_VER_RX = re.compile(r'^\s*version\s*=\s*"([^"]+)"')
+_YARN_VER_RX = re.compile(r'^\s+version:?\s+"?([^"\s]+)"?\s*$')
+_PNPM_PKG_RX = re.compile(r"""^\s{2,4}['"]?/?((?:@[^/@]+/)?[^/@('":\s]+)@([^('":\s]+)""")
+_GEMFILE_SPEC_RX = re.compile(r"^\s{4}([A-Za-z0-9_.-]+)\s+\(([0-9A-Za-z.+_-]+)\)\s*$")
 
 
 def _parse_ver_tuple(ver):
@@ -170,6 +177,92 @@ def _parse_composer_lock(raw):
     return out
 
 
+def _parse_yarn_lock(raw):
+    out = []
+    cur_name = None
+    for line in raw.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace() and line.rstrip().endswith(":"):
+            header = line.rstrip()[:-1].strip()
+            if header.startswith("__metadata"):
+                cur_name = None
+                continue
+            first = header.split(",", 1)[0].strip().strip('"').strip("'")
+            if "@npm:" in first:
+                cur_name = first.split("@npm:", 1)[0]
+            elif first.startswith("@"):
+                idx = first.find("@", 1)
+                cur_name = first[:idx] if idx > 1 else None
+            elif "@" in first:
+                cur_name = first.split("@", 1)[0]
+            else:
+                cur_name = None
+        elif cur_name:
+            m = _YARN_VER_RX.match(line)
+            if m:
+                if _is_crypto_pkg(cur_name):
+                    out.append((cur_name, m.group(1)))
+                cur_name = None
+    return out
+
+
+def _parse_pnpm_lock(raw):
+    out = []
+    in_packages = False
+    for line in raw.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if not line[0].isspace():
+            in_packages = (s == "packages:")
+            continue
+        if not in_packages:
+            continue
+        m = _PNPM_PKG_RX.match(line)
+        if m:
+            name, ver = m.group(1), m.group(2)
+            if _is_crypto_pkg(name):
+                out.append((name, ver))
+    return out
+
+
+def _parse_pipfile_lock(raw):
+    data = json.loads(raw)
+    out = []
+    for section in ("default", "develop"):
+        pkgs = data.get(section)
+        if not isinstance(pkgs, dict):
+            continue
+        for name, meta in pkgs.items():
+            if not isinstance(meta, dict):
+                continue
+            ver = str(meta.get("version", "")).lstrip("=~<>! ")
+            if name and ver and _is_crypto_pkg(name):
+                out.append((name, ver))
+    return out
+
+
+def _parse_gemfile_lock(raw):
+    out = []
+    in_specs = False
+    for line in raw.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if not line[0].isspace():
+            in_specs = False
+            continue
+        if s == "specs:":
+            in_specs = True
+            continue
+        if in_specs:
+            m = _GEMFILE_SPEC_RX.match(line)
+            if m and _is_crypto_pkg(m.group(1)):
+                out.append((m.group(1), m.group(2)))
+    return out
+
+
 def extract_lockfile_deps(repo_root, skip_dirs):
     """Extract sorted crypto dependency records from lockfiles under repo_root."""
     real_root = os.path.realpath(repo_root)
@@ -195,10 +288,18 @@ def extract_lockfile_deps(repo_root, skip_dirs):
             try:
                 if fn == "package-lock.json":
                     items = _parse_package_lock(raw)
+                elif fn == "yarn.lock":
+                    items = _parse_yarn_lock(raw)
+                elif fn == "pnpm-lock.yaml":
+                    items = _parse_pnpm_lock(raw)
                 elif fn in ("Cargo.lock", "uv.lock", "poetry.lock"):
                     items = _parse_toml_packages(raw)
+                elif fn == "Pipfile.lock":
+                    items = _parse_pipfile_lock(raw)
                 elif fn == "go.sum":
                     items = _parse_go_sum(raw)
+                elif fn == "Gemfile.lock":
+                    items = _parse_gemfile_lock(raw)
                 else:
                     items = _parse_composer_lock(raw)
             except (ValueError, json.JSONDecodeError):
@@ -236,7 +337,7 @@ def _asset_primitive_and_name(finding):
     return asset_type, primitive, name
 
 
-def build_cbom(findings, repo_root, files_scanned, skill_version="0.1.0-beta.6-dev"):
+def build_cbom(findings, repo_root, files_scanned, skill_version="0.1.0-beta.6"):
     """Build a deterministic CycloneDX 1.6 CBOM dictionary."""
     components = []
     dependencies = []
