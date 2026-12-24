@@ -1,15 +1,17 @@
 # Changelog
 
 ## Unreleased
-- `scan_repo.py` & `action.yml`: add `--write-baseline` / `--baseline` ratchet mode (SHA-256 fingerprints of redacted snippets) and `--diff <base>` PR-only scanning with validated git refs (`shell=False`), and expose `baseline` and `diff` inputs in `action.yml`.
-- `check_tls.py`: parse full certificate chain (`cert_chain` for leaf + intermediates) and add `--origin` to compare edge vs. origin TLS capabilities with shared SSRF/DNS-rebinding validation.
-- `tools/check_report.py` & `action.yml`: add 7-block report format validator (with good/bad fixtures) and reusable composite GitHub Action (`action.yml`) supporting SARIF upload.
-- `graph.py` / `scan_repo.py`: add `--graph` (`--graph-format json|mermaid`) cryptographic dependency graph builder and contextual risk scoring (`exposure`, `urgency`, `bucket`, `risk_score`).
-- `ast_python.py` / `scan_repo.py`: add stdlib Python `ast` pass to detect aliased crypto imports/calls, suppress docstring false positives, and extract Python import edges (with `SyntaxError` regex fallback).
-- `scan_repo.py`: add `curvePreferences` to `tls-groups` for Traefik `TLSOption` and Helm `.tpl` templates (`#14`).
-- `scan_repo.py` / `cbom.py`: add `--cbom` output mode generating CycloneDX 1.6 CBOM JSON with crypto-asset inventory and offline lockfile dependency-version extraction (`package-lock.json`, `Cargo.lock`, `go.sum`, `uv.lock`, `poetry.lock`, `composer.lock`).
-- `check_tls.py`: validate resolved IP addresses via `socket.getaddrinfo` (blocking DNS rebinding to private/loopback/link-local IPs unless `--allow-private` is passed) and pin the validated IP when invoking `openssl s_client`.
-- `scan_repo.py`: add `--sarif` output mode (SARIF 2.1.0 JSON for GitHub Code Scanning).
+
+## v0.1.0-beta.5 (2026-12-24)
+- **Security & TLS probing**:
+  - `check_tls.py`: validate resolved IPs via `socket.getaddrinfo` (blocking DNS rebinding to private/loopback/link-local IPs unless `--allow-private` is passed), pin validated IPs for `openssl s_client`, parse full `cert_chain`, add `--origin` edge-vs-origin comparison, probe extra hybrid PQ groups, and warn on P-256 CA certs.
+- **Inventory, AST, graph & CI outputs**:
+  - `scan_repo.py`: add `--sarif` (SARIF 2.1.0), `--cbom` (`cbom.py`, CycloneDX 1.6 + lockfile extractor), `--graph` (`graph.py`, dependency graph + contextual risk scoring), and `--write-baseline` / `--baseline` / `--diff <base>` PR ratchet mode.
+  - `ast_python.py`: stdlib Python `ast` pass to detect aliased crypto imports/calls, suppress docstring false positives, and extract import edges.
+  - `tools/check_report.py` & `action.yml`: 7-block report format validator and reusable composite GitHub Action supporting `baseline`, `diff`, and `sarif-file`.
+- **Rules & docs**:
+  - Expand `rsa-sign` for Go `crypto/x509` signature constants (`#198`), `tls-groups` for `curvePreferences` (`#14`), `classify_path()` for `e2e/` and `__fixtures__/` (`#260`), and `pqc-present` / `PQ_LINE` for 2025–2026 PQ tokens + updated NIST IR 8547 / HQC / `cryptography` 51.0 reference metadata.
+  - Update `README.md` and `agent-setup.md` with slash-command workflow and live-tested status for Claude Code (`#254`), Codex CLI (`#255`), and GitHub Copilot (`#256`).
 
 ## v0.1.0-beta.4 (2026-12-22)
 - **CLI & installer hardening**:

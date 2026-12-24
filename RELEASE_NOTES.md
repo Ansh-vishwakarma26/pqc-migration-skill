@@ -1,18 +1,15 @@
-# pqc-migration v0.1.0-beta.4 (Pre-release)
+# pqc-migration v0.1.0-beta.5 (Pre-release)
 
-## What's New Since v0.1.0-beta.3
-- **CLI & installer hardening**:
-  - `check_tls.py`: accept valid FQDNs with a trailing root dot (`#202`) and reject targets with an empty port (`#213`).
-  - `scan_repo.py`: accept case-insensitive `--fail-on` severities (`#185`), exclude `pqc-report-full.md` from scans (`#253`), and classify `__mocks__/`, `cypress/`, and `__snapshots__/` paths as `tests` (`#216`, `#246`).
-  - `install_commands.py`: reject regular-file blockers in target paths cleanly instead of crashing (`#193`).
-- **Scanner rules & language coverage**:
-  - New `dsa-keygen` rule covering Python, Java, .NET, Node.js, and OpenSSL CLI (`#244`).
-  - `ecc-keygen`: PyCryptodome `Crypto.PublicKey.ECC` (`#194`), Ruby `OpenSSL::PKey::EC` (`#191`), Java `KeyPairGenerator` (`Ed25519`/`Ed448`/`EdDSA`) (`#232`), and Java `ECGenParameterSpec` (`#252`).
-  - `kex-ecdh`: Rust `x25519_dalek` (`#190`) and Node.js `crypto.diffieHellman` (`#239`).
-  - `rsa-encrypt` & `rsa-sign`: Python `padding.OAEP`/`padding.PSS` (`#214`), C# `RSAEncryptionPadding` (`#232`), PyCryptodome `pkcs1_15`/`pss` (`#227`), Go `ecdsa`/`ed25519` `Sign`/`Verify` (`#252`), and skip `ecdsa-sha2` public-key lines (`#214`).
-  - `codesign`, `tls-protocols`, `old-runtime`, `crypto-libs`: `cosign attest` (`#214`), C# `SslProtocols.Tls12` (`#232`), Rust `rustls::version::TLS12` (`#252`), EOL `ruby:2` and `php:7` (`#220`), `*.dockerfile` (`#217`), and `k256` / `elliptic` / `tweetnacl` (`#261`).
-- **Docs & CI**:
-  - Updated `README.md` with live-testing status and `--allow-private` (`#195`), a "Why Use" walkthrough (`#258`), and Star History chart (`#237`); bumped `actions/checkout` (`#240`) and `actions/setup-python` (`#241`).
+## What's New Since v0.1.0-beta.4
+- **Security & TLS probing**:
+  - `check_tls.py`: resolved-IP SSRF/DNS-rebinding guard (`socket.getaddrinfo`) + IP pinning in `openssl s_client`, full `cert_chain` parsing, `--origin` edge-vs-origin comparison, extra hybrid PQ group probes, and P-256 CA cert warnings.
+- **Inventory, AST, graph & CI integrations**:
+  - `scan_repo.py`: `--sarif` (SARIF 2.1.0 for GitHub Code Scanning), `--cbom` (`cbom.py`, CycloneDX 1.6 + lockfile dependency-version extraction), `--graph` (`graph.py`, dependency graph + contextual risk scoring), and `--write-baseline` / `--baseline` / `--diff <base>` PR ratchet mode.
+  - `ast_python.py`: stdlib Python `ast` analyzer for aliased imports/calls, docstring suppression, and import edges.
+  - `tools/check_report.py` & `action.yml`: 7-block report format validator and reusable composite GitHub Action.
+- **Rules & documentation**:
+  - Go `crypto/x509` signature constants (`#198`), Traefik/Helm `curvePreferences` (`#14`), `e2e/` and `__fixtures__/` test path classification (`#260`), 2025–2026 PQ tokens + updated NIST IR 8547 / HQC / `cryptography` 51.0 reference metadata.
+  - Live-tested across 4 agents: **Antigravity**, **Codex CLI (`$pqc-migration`)**, **GitHub Copilot (VS Code project path)**, and **Claude Code**.
 
 **Ships as beta.** Under the 5-point stability rule against rules-only `C` (`n=3` on `pomerium` @ `f0dd3f22` and `traefik-helm` @ `49257540`, blind, interleaved, `gemini-4-hydrogen-medium`, `0` runs `"not run"`), `V1-chat` (the default summary users see in chat) scored **`25/33` (`75.8%`, both Eval 1 and Eval 2) vs `C` `27/33` (`81.8%`, both evaluators)** on in-scope recall (**`-6.1` percentage points**; All-GT `40/48` [`83.3%`] vs `C` `42/48` [`87.5%`], `-4.2` pts). `V1-file` (`pqc-report-full.md`) scored **`26–27/33`** (`78.8–81.8%`) in-scope and **`41–42/48`** (`85.4–87.5%`) All-GT. Because `V1-chat` trails `C` by more than 5 points in-scope, `pqc-migration` remains beta.
 
@@ -23,28 +20,17 @@
 - **Portable skill + agent-specific manual commands (`pqc-migration/SKILL.md`, `pqc-migration/commands/`, `pqc-migration/scripts/install_commands.py`)**: `SKILL.md` uses pure Agent Skills spec frontmatter (auto-trigger + `/pqc-migration`); `commands/claude/*.md` (`disable-model-invocation: true`, `argument-hint`) and `agents/openai.yaml` (`allow_implicit_invocation: false`) preserve manual-only invocation.
 
 ## Release Assets
-- **Claude Code / CLI agents** (`pqc-migration.skill`, `42` files, includes `commands/`, `agents/openai.yaml`, `references/agent-setup.md`, and `references/lang/*.md`):
-  - SHA-256: `4a144de262f5fc11393f677a094bb2bdfefec2914fe46dbd0198af6b2675d684`
-- **Claude.ai web/desktop upload** (`pqc-migration-claude-ai.skill`, `14` files, frontmatter limited to `name`, `description`, `compatibility`, includes `references/lang/*.md`):
-  - SHA-256: `f88e03a317e811532fb4ff0266ff26fefd7a49a4dbb231f8d6903ed68fc729b7`
+- **Claude Code / CLI agents** (`pqc-migration.skill`, `45` files, includes `commands/`, `agents/openai.yaml`, `references/agent-setup.md`, and `references/lang/*.md`):
+  - SHA-256: `58485df1f7563f5ad2c3bd4a8179f4008f0136dbd14764e7bbfe4da03fc7beb1`
+- **Claude.ai web/desktop upload** (`pqc-migration-claude-ai.skill`, `17` files, frontmatter limited to `name`, `description`, `compatibility`, includes `references/lang/*.md`):
+  - SHA-256: `760632c8dfdfb3189666a46d0d496d9006c2d07ae681495eb68d92b1559c5711`
 
 ## Contributors
-Thank you to everyone who contributed to `v0.1.0-beta.4` and earlier beta releases:
+Thank you to everyone who contributed to `v0.1.0-beta.5` and earlier beta releases:
 - `@sujalmallick`
-- `@jay23606` (`#190`, `#193`, `#217`, `#239`, plus earlier PRs)
-- `@hasan2733` (`#213`, `#261`, plus earlier PRs)
-- `@Yashas2004` (`#185`, `#173`)
-- `@12Moonlight` (`#244`)
-- `@200msEthan` (`#216`)
-- `@Beehtrix` (`#202`)
-- `@Brilliancoder` (`#246`)
-- `@Yurii201811` (`#220`)
-- `@amirplop` (`#194`)
-- `@bhumika-231206` (`#253`)
-- `@bugs0000` (`#191`)
-- `@kanalia7355` (`#227`)
-- `@longmao623` (`#195`)
-- Earlier beta contributors: `@kartikbhai23`, `@mangeshraut712`, `@lb1192176991-lab`, `@chenxiaokeng666-prog`, `@muthuganesha567-png`, `@etolip`, `@mehmetalikaner`, `@niyati2912`, `@KiranSinha872`, `@kruthikh`, `@ChidanandB16`, `@DevByPurva`, `@Shiroe-95`
+- `@ZweeTy23` (`#262`)
+- `@whqxc` (`#260`)
+- Earlier beta contributors: `@jay23606`, `@hasan2733`, `@Yashas2004`, `@12Moonlight`, `@200msEthan`, `@Beehtrix`, `@Brilliancoder`, `@Yurii201811`, `@amirplop`, `@bhumika-231206`, `@bugs0000`, `@kanalia7355`, `@longmao623`, `@kartikbhai23`, `@mangeshraut712`, `@lb1192176991-lab`, `@chenxiaokeng666-prog`, `@muthuganesha567-png`, `@etolip`, `@mehmetalikaner`, `@niyati2912`, `@KiranSinha872`, `@kruthikh`, `@ChidanandB16`, `@DevByPurva`, `@Shiroe-95`
 
 ## Install Paths per Agent
 
