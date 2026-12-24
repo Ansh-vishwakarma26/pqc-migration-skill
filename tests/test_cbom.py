@@ -77,13 +77,62 @@ class TestCBOM(unittest.TestCase):
         doc = json.loads(r1.stdout)
         self.assertEqual(doc["bomFormat"], "CycloneDX")
         self.assertEqual(doc["specVersion"], "1.6")
+        self.assertIn("dependencies", doc)
+        self.assertEqual(len(doc["dependencies"]), len(doc["components"]))
         self.assertGreater(len(doc["components"]), 0)
         for comp in doc["components"]:
             if comp["type"] == "cryptographic-asset":
                 self.assertIn("cryptoProperties", comp)
+                if comp["cryptoProperties"]["assetType"] != "algorithm":
+                    self.assertNotIn("algorithmProperties", comp["cryptoProperties"])
                 loc = comp["evidence"]["occurrences"][0]["location"]
                 self.assertNotIn("\\", loc)
                 self.assertFalse(os.path.isabs(loc))
+
+    def test_pqc_status_boundaries_go_sum_dedup_and_mldsa_primitive(self):
+        self.assertEqual(cbom.classify_pqc_status("coqscript", "1.0.0"), "check_version")
+        self.assertEqual(cbom.classify_pqc_status("golang.org/x/crypto", "v0.32.0"), "check_version")
+        self.assertEqual(cbom.classify_pqc_status("rustls-post-quantum", "0.3.0"), "pqc_ready")
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "go.sum"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "golang.org/x/crypto v0.0.0-20181203 h1:a=\n"
+                    "golang.org/x/crypto v0.32.0 h1:b=\n"
+                    "golang.org/x/crypto v0.32.0/go.mod h1:c=\n"
+                )
+            with open(os.path.join(d, "Cargo.lock"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    '[[package]]\nname = "aws-lc-rs"\nversion = "1.20.0"\n'
+                    '[[package]]\nname = "graviola"\nversion = "0.4.6"\n'
+                    '[[package]]\nname = "rcgen"\nversion = "0.14.11"\n'
+                    '[[package]]\nname = "rustls-post-quantum"\nversion = "0.3.0"\n'
+                )
+            deps = cbom.extract_lockfile_deps(d, {".git"})
+            by_name = {}
+            for x in deps:
+                by_name.setdefault(x["name"], []).append(x["version"])
+            self.assertEqual(by_name["golang.org/x/crypto"], ["v0.32.0"])
+            self.assertIn("aws-lc-rs", by_name)
+            self.assertIn("graviola", by_name)
+            self.assertIn("rcgen", by_name)
+            self.assertIn("rustls-post-quantum", by_name)
+            doc = cbom.build_cbom(
+                [{
+                    "rule": "pqc-present",
+                    "category": "pqc-present",
+                    "severity": "INFO",
+                    "confidence": "medium",
+                    "path_type": "src",
+                    "file": "pkg/sign.go",
+                    "line": 10,
+                    "snippet": "crypto/mldsa ML-DSA-65",
+                }],
+                d,
+                1,
+            )
+            asset = [c for c in doc["components"] if c["type"] == "cryptographic-asset"][0]
+            self.assertEqual(asset["cryptoProperties"]["algorithmProperties"]["primitive"], "signature")
+            self.assertEqual(asset["name"], "ML-DSA-65")
 
 
 if __name__ == "__main__":

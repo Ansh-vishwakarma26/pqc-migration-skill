@@ -142,11 +142,52 @@ DOC_EXTS = (".md", ".rst", ".txt", ".1", ".ronn", ".html", ".adoc")
 
 COMPILED = [(i, c, s, re.compile(p, re.IGNORECASE if i in {"tls-protocols", "old-runtime", "pqc-present"} else 0), n, g)
             for i, c, s, p, n, g in RULES]
+# Lowercase literal substrings guaranteed to appear in any match for each rule (fast C-level prefilter).
+_RULE_KEYWORDS = {
+    "kex-ecdh": ("ecdh", "diffiehellman", "x25519", "dh.generate_parameters", "keyagreement.getinstance"),
+    "tls-groups": ("ssl_ecdh_curve", "ssl_conf_command", "sslopensslconfcmd", "ecdhcurve", "ecdh_curves",
+                   "curvepreferences", "supported_groups", "curves"),
+    "tls-protocols": ("ssl_protocols", "min_version", "minversion", "tls_minimum_protocol_version",
+                      "minprotocolversion", "ssl-min-ver", "maxversion", "ssl_min_version",
+                      "protocols", "tlsv1", "tls1_", "sslprotocols", "rustls::version"),
+    "tls-policy": ("ssl_policy", "security_policy", "elbsecuritypolicy", "sslpolicy",
+                   "minimum_protocol_version", "minimumprotocolversion", "minimum_tls_version",
+                   "min_tls_version", "tlsminversion", "ssl-default-bind-options", "ssl-ciphers"),
+    "old-runtime": ("from",),
+    "rsa-encrypt": ("publicencrypt", "privatedecrypt", "rsa/ecb", "rsa/none", "cipher.getinstance",
+                    "pkcs1_oaep", "pkcs1_v1_5", "padding.oaep", "rsaencryptionpadding",
+                    "encryptoaep", "decryptoaep", "encryptpkcs1v15", "oaepwith",
+                    "rsa_public_encrypt", "rsa_private_decrypt", "rsa.encrypt", "rsa.decrypt",
+                    "jsencrypt", "rsa-oaep", "rsa1_5", "openssl_public_encrypt",
+                    "openssl_private_decrypt", "public_encrypt", "private_decrypt",
+                    "pkcs1v15encrypt", "oaep::new"),
+    "pgp-encrypt": ("openpgp", "pgpainless", "python-gnupg", "gnupg.gpg", "gpg"),
+    "rsa-keygen": ("rsa", "generatekeypair", "keypairgenerator", "openssl", "genrsa", "genpkey"),
+    "ecc-keygen": ("ecc", "ec.generate_private_key", "ecdsa", "elliptic.p", "keypairgenerator",
+                   "ecgenparameterspec", "ed25519", "generatekeypair", "openssl", "pkey::ec",
+                   "p256::", "p384::", "signingkey::random", "ssh-keygen"),
+    "dsa-keygen": ("dsa", "keypairgenerator", "generatekeypair", "openssl"),
+    "jwt-sig": ("rs256", "rs384", "rs512", "ps256", "ps384", "ps512", "es256", "es384", "es512", "eddsa"),
+    "rsa-sign": ("signpkcs1v15", "verifypkcs1v15", "signpss", "verifypss", "padding.pss",
+                 "withrsa", "withecdsa", "createsign(", "createverify(", "rsa_sign",
+                 "rsa.sign", "rsa.verify", "ecdsa.", "x509.", "ed25519.",
+                 "crypto.signature", "ssh-rsa", "ecdsa-sha2"),
+    "codesign": ("gpg", "cosign", "signtool", "jarsigner", "codesign", "minisign", "openssl"),
+    "key-files": ("-----begin", "ssh-rsa aaaa", "ecdsa-sha2-nistp", "ssh-ed25519 aaaa"),
+    "crypto-libs": ("crypto", "jwt", "jose", "jwk", "pgp", "gpg", "ssl", "tls", "rsa", "ecdsa",
+                    "x509", "jsonwebtoken", "node-forge", "ring", "p256", "p384", "k256",
+                    "elliptic", "tweetnacl", "ed25519-dalek"),
+    "backup-upload": ("pg_dump", "mysqldump", "mongodump", "azcopy", "aws", "az", "gsutil",
+                      "rclone", "restic", "borg", "upload_file", "put_object",
+                      "blobserviceclient", "minio", "@azure/storage-blob", "@google-cloud/storage"),
+    "pqc-present": ("ml-kem", "mlkem", "kyber", "ml-dsa", "mldsa", "dilithium", "slh-dsa",
+                    "slhdsa", "sphincs", "liboqs", "oqs-provider", "crypto/hpke", "pqcrypto", "hqc"),
+}
 
 _SECRET_PATTERNS = [
     (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer [REDACTED]"),
-    (re.compile(r"(?i)\b(pass(?:phrase|out)?\s*[:=]\s*)\S+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)(\b[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|AUTH_KEY)\b\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|\S+)"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)\b(pass(?:phrase|out)?\s*(?::(?!=)|=)\s*)\S+"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)(\b[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|AUTH_KEY)\b\s*(?::(?!=)|=)\s*)(?:\"[^\"]*\"|'[^']*'|\S+)"), r"\1[REDACTED]"),
     (re.compile(r"(-----BEGIN (?:RSA |EC |DSA |ENCRYPTED |OPENSSH )?PRIVATE KEY-----|-----BEGIN PGP PRIVATE KEY BLOCK-----).*"), r"\1 [content hidden]"),
     (re.compile(r"(ssh-(?:rsa|ed25519)|ecdsa-sha2-nistp\d+)\s+AAAA\S+"), r"\1 [content hidden]"),
 ]
@@ -426,11 +467,20 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
         py_parsed, py_string_lines, py_ast_hits = False, set(), []
         if fn.endswith(".py"):
             py_parsed, py_string_lines, py_ast_hits, _ = ast_python.analyze_python(text)
+        text_low = text.lower()
         active_rules = [
             r for r in COMPILED
-            if not r[5] or any(fnmatch.fnmatch(fn, g) for g in r[5])
+            if (not r[5] or any(fnmatch.fnmatch(fn, g) for g in r[5]))
+            and any(k in text_low for k in _RULE_KEYWORDS.get(r[0], ("",)))
         ]
         file_lines = text.splitlines()
+        if not active_rules and not (py_parsed and py_ast_hits):
+            for line in file_lines:
+                if len(line) > MAX_LINE_LEN:
+                    _record_skip(skipped, "long_lines")
+                    if long_line_skips is not None:
+                        long_line_skips.append(rel.replace("\\", "/"))
+            continue
         for lineno, line in enumerate(file_lines, 1):
             if len(line) > MAX_LINE_LEN:
                 _record_skip(skipped, "long_lines")
@@ -483,7 +533,7 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
                         confidence = "medium"
 
                     snippet = redact_secrets(line.strip())
-                    if cur_rid == "key-files":
+                    if cur_rid == "key-files" and "[content hidden]" not in snippet:
                         snippet = snippet[:30] + " [content hidden]"
 
                     key = (cur_rid, rel)

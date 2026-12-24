@@ -8,7 +8,8 @@ CRYPTO_PKG_RX = re.compile(
     r"(?i)(?:^|[/._-])(?:crypto|cryptography|pycryptodome|jsonwebtoken|node-forge|"
     r"jose|joserfc|python-jose|jwk|jwt|pyjwt|dkim|dkimpy|pgp|gpg|ssl|tls|rustls|"
     r"openssl|pyopenssl|certifi|ring|p256|p384|k256|ed25519|elliptic|tweetnacl|"
-    r"pynacl|nacl|paramiko|authlib|rsa|ecdsa|x509|circl|liboqs|oqs|pqcrypto|ml-?kem|ml-?dsa)"
+    r"pynacl|nacl|paramiko|authlib|rsa|ecdsa|x509|circl|liboqs|oqs|pqcrypto|ml-?kem|ml-?dsa|"
+    r"aws-lc|graviola|rcgen)"
 )
 
 CLASSICAL_ONLY_PKGS = {
@@ -16,7 +17,20 @@ CLASSICAL_ONLY_PKGS = {
     "elliptic", "node-forge", "tweetnacl", "jsonwebtoken", "pycryptodome",
 }
 
-PQC_READY_PKGS = {"circl", "cloudflare/circl", "liboqs", "oqs", "pqcrypto", "ml-kem", "ml-dsa"}
+PQC_READY_PKGS = {
+    "circl", "cloudflare/circl", "liboqs", "oqs", "pqcrypto",
+    "ml-kem", "ml-dsa", "rustls-post-quantum",
+}
+_PQC_READY_RX = re.compile(
+    r"(?i)(?:^|[/._-])(?:" + "|".join(re.escape(p) for p in sorted(PQC_READY_PKGS)) + r")(?:$|[/._-])"
+)
+_PQC_SIG_RX = re.compile(r"(?i)(?:ML-DSA(?:-\d+)?|MLDSA(?:-\d+)?|Dilithium|SLH-?DSA|SPHINCS|ssh-mldsa)")
+_PQC_KEM_RX = re.compile(r"(?i)(?:ML-?KEM|MLKEM|Kyber|X25519MLKEM768|SecP\d+r1MLKEM\d+|\bHQC\b)")
+_DEFAULT_SKIP_DIRS = {
+    ".git", "node_modules", "venv", ".venv", "env", "dist", "build", "vendor",
+    "__pycache__", ".idea", ".gradle", "target", ".next", ".tox", "site-packages",
+    "Pods", ".dart_tool", ".terraform", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+}
 
 PRIMITIVE_MAP = {
     "kex-ecdh": ("algorithm", "key-agree"),
@@ -60,15 +74,12 @@ def classify_pqc_status(name, version):
     """Classify a crypto dependency as pqc_ready, classical_only, or check_version."""
     low = name.lower().rsplit("/", 1)[-1]
     full_low = name.lower()
-    for p in PQC_READY_PKGS:
-        if p in full_low:
-            return "pqc_ready"
+    if _PQC_READY_RX.search(full_low):
+        return "pqc_ready"
     vt = _parse_ver_tuple(version)
     if low == "cryptography" and vt >= (44, 0):
         return "pqc_ready"
     if "openssl" in low and vt >= (3, 5):
-        return "pqc_ready"
-    if "golang.org/x/crypto" in full_low and vt >= (0, 31):
         return "pqc_ready"
     if low in CLASSICAL_ONLY_PKGS:
         return "classical_only"
@@ -133,16 +144,20 @@ def _parse_toml_packages(raw):
 
 
 def _parse_go_sum(raw):
-    out = []
+    best = {}
     for line in raw.splitlines():
         parts = line.split()
         if len(parts) < 2:
             continue
         mod = parts[0]
         ver = parts[1].split("/")[0]
-        if _is_crypto_pkg(mod):
-            out.append((mod, ver))
-    return out
+        if not _is_crypto_pkg(mod):
+            continue
+        vt = _parse_ver_tuple(ver)
+        prev = best.get(mod)
+        if prev is None or vt > prev[0] or (vt == prev[0] and ver > prev[1]):
+            best[mod] = (vt, ver)
+    return [(mod, ver) for mod, (_, ver) in sorted(best.items())]
 
 
 def _parse_composer_lock(raw):
@@ -160,6 +175,7 @@ def _parse_composer_lock(raw):
 
 def extract_lockfile_deps(repo_root, skip_dirs):
     """Extract sorted crypto dependency records from lockfiles under repo_root."""
+    real_root = os.path.realpath(repo_root)
     records = {}
     for dp, dns, fns in os.walk(repo_root, followlinks=False):
         dns[:] = sorted(d for d in dns if d not in skip_dirs)
@@ -171,9 +187,12 @@ def extract_lockfile_deps(repo_root, skip_dirs):
             if os.path.islink(full):
                 continue
             try:
-                with open(full, "r", encoding="utf-8-sig", errors="replace") as fh:
+                real_full = os.path.realpath(full)
+                if os.path.commonpath([real_root, real_full]) != real_root:
+                    continue
+                with open(real_full, "r", encoding="utf-8-sig", errors="replace") as fh:
                     raw = fh.read()
-            except OSError:
+            except (OSError, ValueError):
                 continue
             rel = os.path.relpath(full, repo_root).replace("\\", "/")
             try:
@@ -201,28 +220,50 @@ def extract_lockfile_deps(repo_root, skip_dirs):
     return [records[k] for k in sorted(records)]
 
 
+def _asset_primitive_and_name(finding):
+    rule = finding["rule"]
+    asset_type, primitive = PRIMITIVE_MAP.get(rule, ("algorithm", "other"))
+    snippet = finding.get("snippet", "")
+    name = rule
+    if rule == "pqc-present":
+        sigs = _PQC_SIG_RX.findall(snippet)
+        kems = _PQC_KEM_RX.findall(snippet)
+        if sigs and not kems:
+            primitive = "signature"
+            name = max(sigs, key=len)
+        elif kems:
+            primitive = "kem"
+            name = max(kems, key=len)
+        else:
+            primitive = "other"
+    return asset_type, primitive, name
+
+
 def build_cbom(findings, repo_root, files_scanned):
     """Build a deterministic CycloneDX 1.6 CBOM dictionary."""
     components = []
+    dependencies = []
     for idx, f in enumerate(findings, 1):
-        asset_type, primitive = PRIMITIVE_MAP.get(f["rule"], ("algorithm", "other"))
+        asset_type, primitive, name = _asset_primitive_and_name(f)
         rel_file = f["file"].replace("\\", "/")
         lines_list = f.get("lines") or [f["line"]]
         status = "pqc" if f["category"] == "pqc-present" or f["rule"] == "tls-groups-pq" else "needs-review"
+        crypto_props = {"assetType": asset_type}
+        if asset_type == "algorithm":
+            crypto_props["algorithmProperties"] = {"primitive": primitive}
+        ref = f"crypto-{idx}-{f['rule']}"
         components.append({
             "type": "cryptographic-asset",
-            "bom-ref": f"crypto-{idx}-{f['rule']}",
-            "name": f["rule"],
-            "cryptoProperties": {
-                "assetType": asset_type,
-                "algorithmProperties": {"primitive": primitive},
-            },
+            "bom-ref": ref,
+            "name": name,
+            "cryptoProperties": crypto_props,
             "evidence": {
                 "occurrences": [
                     {"location": rel_file, "line": ln} for ln in lines_list
                 ],
             },
             "properties": [
+                {"name": "pqc:rule", "value": f["rule"]},
                 {"name": "pqc:category", "value": f["category"]},
                 {"name": "pqc:severity", "value": f["severity"]},
                 {"name": "pqc:confidence", "value": f["confidence"]},
@@ -230,12 +271,21 @@ def build_cbom(findings, repo_root, files_scanned):
                 {"name": "pqc:migration_status", "value": status},
             ],
         })
+        dependencies.append({"ref": ref, "dependsOn": []})
 
-    deps = extract_lockfile_deps(repo_root, {".git", "node_modules", "venv", ".venv", "target", "vendor"})
-    for idx, d in enumerate(deps, 1):
+    deps = extract_lockfile_deps(repo_root, _DEFAULT_SKIP_DIRS)
+    seen_purls = set()
+    unique_deps = []
+    for d in deps:
+        if d["purl"] in seen_purls:
+            continue
+        seen_purls.add(d["purl"])
+        unique_deps.append(d)
+    for idx, d in enumerate(unique_deps, 1):
+        lib_ref = f"lib-{idx}-{d['ecosystem']}-{d['name']}@{d['version']}"
         components.append({
             "type": "library",
-            "bom-ref": f"lib-{idx}-{d['ecosystem']}-{d['name']}",
+            "bom-ref": lib_ref,
             "name": d["name"],
             "version": d["version"],
             "purl": d["purl"],
@@ -245,6 +295,7 @@ def build_cbom(findings, repo_root, files_scanned):
                 {"name": "pqc:lockfile", "value": d["lockfile"]},
             ],
         })
+        dependencies.append({"ref": lib_ref, "dependsOn": []})
 
     return {
         "bomFormat": "CycloneDX",
@@ -260,8 +311,9 @@ def build_cbom(findings, repo_root, files_scanned):
             "properties": [
                 {"name": "pqc:files_scanned", "value": str(files_scanned)},
                 {"name": "pqc:crypto_assets", "value": str(len(findings))},
-                {"name": "pqc:lockfile_libraries", "value": str(len(deps))},
+                {"name": "pqc:lockfile_libraries", "value": str(len(unique_deps))},
             ],
         },
         "components": components,
+        "dependencies": dependencies,
     }
