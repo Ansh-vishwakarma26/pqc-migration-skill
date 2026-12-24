@@ -6,8 +6,9 @@ import re
 
 CRYPTO_PKG_RX = re.compile(
     r"(?i)(?:^|[/._-])(?:crypto|cryptography|pycryptodome|jsonwebtoken|node-forge|"
-    r"jose|jwk|pgp|gpg|ssl|tls|rustls|openssl|ring|p256|p384|k256|ed25519|"
-    r"elliptic|tweetnacl|rsa|ecdsa|x509|circl|liboqs|oqs|pqcrypto|ml-?kem|ml-?dsa)"
+    r"jose|joserfc|python-jose|jwk|jwt|pyjwt|dkim|dkimpy|pgp|gpg|ssl|tls|rustls|"
+    r"openssl|pyopenssl|certifi|ring|p256|p384|k256|ed25519|elliptic|tweetnacl|"
+    r"pynacl|nacl|paramiko|authlib|rsa|ecdsa|x509|circl|liboqs|oqs|pqcrypto|ml-?kem|ml-?dsa)"
 )
 
 CLASSICAL_ONLY_PKGS = {

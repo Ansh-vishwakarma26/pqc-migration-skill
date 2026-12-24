@@ -23,7 +23,7 @@ Two different risks, two different urgencies:
    certificates cannot move yet, because mainstream browsers don't support PQ certificates.
    Verify the current state with a quick search before stating this as fact.
 
-Symmetric crypto (AES-256, SHA-2/3) is fine. Don't flag it.
+Symmetric crypto (AES-256, SHA-2/3) is fine; don't flag it. AES-128 is not broken by Shor's algorithm either (lower Grover margin for long-lived confidentiality, not a `DO NOW`).
 
 ## Workflow
 
@@ -123,7 +123,7 @@ Group related files on one line, keep long diffs in `pqc-report-full.md`, and en
 - **Never probe a host the user did not name.**
 - **Never write your own crypto**; use maintained libraries (`OpenSSL 3.5+`, BoringSSL/AWS-LC, Go `crypto/mlkem`, Bouncy Castle).
 - **Hybrid key exchange**: keep X25519 alongside ML-KEM. Defaults: `ML-KEM-768`, `ML-DSA-65` (`SLH-DSA` when most conservative).
-- **Don't oversell or scare**: don't claim a site is "quantum-safe" with classical certs; current quantum computers cannot break RSA-2048.
+- **Don't oversell or scare**: don't claim a site is "quantum-safe" (not even in `SKIPPED:`) with classical certs; current quantum computers cannot break RSA-2048.
 - **Don't guess version support**: only state a version ships OpenSSL 3.5+/PQC if listed in `references/` (`last checked` within 6 months) or verified in-session; otherwise mark `(verify)`.
 - **Safe key-gen & DR**: keep key generation idempotent (`umask 077; [ -e <key> ] || ...`) and include off-VM backup, restore steps, and failure alerting.
 - **Verify honestly**: trace script execution order before claiming deploy breakage, prefer primary vendor docs, and never print private-key contents.
