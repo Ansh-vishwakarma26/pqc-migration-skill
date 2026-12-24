@@ -135,6 +135,16 @@ RULES = [
 PQ_LINE = re.compile(r"ML-?KEM|MLKEM|Kyber|\bHQC\b", re.IGNORECASE)
 TLS13_LINE = re.compile(r"TLSv?1[._]3|TLS13|\b1\.3\b|tls1\.3", re.IGNORECASE)
 TLS_LABEL_MAP_LINE = re.compile(r"""\btls\.VersionTLS1[012]\s*:\s*["']TLSv?1""")
+_GO_STRUCT_TAG_LINE = re.compile(r"\bstring\s+`[^`]*(?:flag|cfg|json|yaml):")
+_GO_TLS_PARSER_CALL = re.compile(r"\b(?:ciphers\.TLSVersion|WithTLSMinVersion)\s*\(")
+_GO_MIN_TLS12 = re.compile(r"\bMinVersion\s*[:=]\s*tls\.VersionTLS12\b")
+_RUST_WIRE_CODE_LINE = re.compile(r"=>\s*0x[0-9a-fA-F]+\s*,?")
+_QUOTED_ERROR_JWT = re.compile(
+    r"""["'][^"']*\b(?:failed to parse|cannot load|invalid pkcs|private key as|\bCA\b)[^"']*["']""",
+    re.IGNORECASE,
+)
+_YAML_DESC_LINE = re.compile(r"^\s*description\s*:")
+_GO_MOD_VER_RX = re.compile(r"(?m)^\s*go\s+1\.(\d+)")
 PQ_SUPPRESS = {"kex-ecdh", "tls-groups", "ecc-keygen"}
 COMMENT_LINE = re.compile(r"^\s*(?:#|//|/\*|\*|<!--|;)")
 INLINE_COMMENT = re.compile(r"(?:^|\s)(?:#|//).*$|/\*.*?(?:\*/|$)")
@@ -142,11 +152,52 @@ DOC_EXTS = (".md", ".rst", ".txt", ".1", ".ronn", ".html", ".adoc")
 
 COMPILED = [(i, c, s, re.compile(p, re.IGNORECASE if i in {"tls-protocols", "old-runtime", "pqc-present"} else 0), n, g)
             for i, c, s, p, n, g in RULES]
+# Lowercase literal substrings guaranteed to appear in any match for each rule (fast C-level prefilter).
+_RULE_KEYWORDS = {
+    "kex-ecdh": ("ecdh", "diffiehellman", "x25519", "dh.generate_parameters", "keyagreement.getinstance"),
+    "tls-groups": ("ssl_ecdh_curve", "ssl_conf_command", "sslopensslconfcmd", "ecdhcurve", "ecdh_curves",
+                   "curvepreferences", "supported_groups", "curves"),
+    "tls-protocols": ("ssl_protocols", "min_version", "minversion", "tls_minimum_protocol_version",
+                      "minprotocolversion", "ssl-min-ver", "maxversion", "ssl_min_version",
+                      "protocols", "tlsv1", "tls1_", "sslprotocols", "rustls::version"),
+    "tls-policy": ("ssl_policy", "security_policy", "elbsecuritypolicy", "sslpolicy",
+                   "minimum_protocol_version", "minimumprotocolversion", "minimum_tls_version",
+                   "min_tls_version", "tlsminversion", "ssl-default-bind-options", "ssl-ciphers"),
+    "old-runtime": ("from",),
+    "rsa-encrypt": ("publicencrypt", "privatedecrypt", "rsa/ecb", "rsa/none", "cipher.getinstance",
+                    "pkcs1_oaep", "pkcs1_v1_5", "padding.oaep", "rsaencryptionpadding",
+                    "encryptoaep", "decryptoaep", "encryptpkcs1v15", "oaepwith",
+                    "rsa_public_encrypt", "rsa_private_decrypt", "rsa.encrypt", "rsa.decrypt",
+                    "jsencrypt", "rsa-oaep", "rsa1_5", "openssl_public_encrypt",
+                    "openssl_private_decrypt", "public_encrypt", "private_decrypt",
+                    "pkcs1v15encrypt", "oaep::new"),
+    "pgp-encrypt": ("openpgp", "pgpainless", "python-gnupg", "gnupg.gpg", "gpg"),
+    "rsa-keygen": ("rsa", "generatekeypair", "keypairgenerator", "openssl", "genrsa", "genpkey"),
+    "ecc-keygen": ("ecc", "ec.generate_private_key", "ecdsa", "elliptic.p", "keypairgenerator",
+                   "ecgenparameterspec", "ed25519", "generatekeypair", "openssl", "pkey::ec",
+                   "p256::", "p384::", "signingkey::random", "ssh-keygen"),
+    "dsa-keygen": ("dsa", "keypairgenerator", "generatekeypair", "openssl"),
+    "jwt-sig": ("rs256", "rs384", "rs512", "ps256", "ps384", "ps512", "es256", "es384", "es512", "eddsa"),
+    "rsa-sign": ("signpkcs1v15", "verifypkcs1v15", "signpss", "verifypss", "padding.pss",
+                 "withrsa", "withecdsa", "createsign(", "createverify(", "rsa_sign",
+                 "rsa.sign", "rsa.verify", "ecdsa.", "x509.", "ed25519.",
+                 "crypto.signature", "ssh-rsa", "ecdsa-sha2"),
+    "codesign": ("gpg", "cosign", "signtool", "jarsigner", "codesign", "minisign", "openssl"),
+    "key-files": ("-----begin", "ssh-rsa aaaa", "ecdsa-sha2-nistp", "ssh-ed25519 aaaa"),
+    "crypto-libs": ("crypto", "jwt", "jose", "jwk", "pgp", "gpg", "ssl", "tls", "rsa", "ecdsa",
+                    "x509", "jsonwebtoken", "node-forge", "ring", "p256", "p384", "k256",
+                    "elliptic", "tweetnacl", "ed25519-dalek"),
+    "backup-upload": ("pg_dump", "mysqldump", "mongodump", "azcopy", "aws", "az", "gsutil",
+                      "rclone", "restic", "borg", "upload_file", "put_object",
+                      "blobserviceclient", "minio", "@azure/storage-blob", "@google-cloud/storage"),
+    "pqc-present": ("ml-kem", "mlkem", "kyber", "ml-dsa", "mldsa", "dilithium", "slh-dsa",
+                    "slhdsa", "sphincs", "liboqs", "oqs-provider", "crypto/hpke", "pqcrypto", "hqc"),
+}
 
 _SECRET_PATTERNS = [
     (re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"), "Bearer [REDACTED]"),
-    (re.compile(r"(?i)\b(pass(?:phrase|out)?\s*[:=]\s*)\S+"), r"\1[REDACTED]"),
-    (re.compile(r"(?i)(\b[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|AUTH_KEY)\b\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|\S+)"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)\b(pass(?:phrase|out)?\s*(?::(?!=)|=)\s*)\S+"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)(\b[A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|PRIVATE_KEY|AUTH_KEY)\b\s*(?::(?!=)|=)\s*)(?:\"[^\"]*\"|'[^']*'|\S+)"), r"\1[REDACTED]"),
     (re.compile(r"(-----BEGIN (?:RSA |EC |DSA |ENCRYPTED |OPENSSH )?PRIVATE KEY-----|-----BEGIN PGP PRIVATE KEY BLOCK-----).*"), r"\1 [content hidden]"),
     (re.compile(r"(ssh-(?:rsa|ed25519)|ecdsa-sha2-nistp\d+)\s+AAAA\S+"), r"\1 [content hidden]"),
 ]
@@ -282,16 +333,20 @@ def classify_path(rel: str) -> str:
     if any(seg in ("vendor", "node_modules", "third_party") for seg in parts[:-1]):
         return "vendored"
     if (any(seg in ("test", "tests", "__tests__", "__mocks__", "__snapshots__", "cypress",
-                    "spec", "fixtures", "__fixtures__", "e2e", "testdata") for seg in parts[:-1])
-            or base.endswith(("_test.go", "_test.py", ".test.js", ".test.jsx", ".test.ts", ".test.tsx",
+                    "spec", "fixtures", "__fixtures__", "e2e", "testdata",
+                    "benches", "bogo", "test-ca", "rustls-test", "rustls-provider-test") for seg in parts[:-1])
+            or "make/config/pebble/" in p
+            or "contrib/local-environment/" in p
+            or base.endswith(("_test.go", "_test.py", "_test.rs", ".test.js", ".test.jsx", ".test.ts", ".test.tsx",
                               ".spec.js", ".spec.jsx", ".spec.ts", ".spec.tsx",
                               ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", ".t"))
             or orig_base.endswith(("Test.java", "Tests.java", "Test.cs", "Tests.cs"))
             or base.startswith("test_")):
         return "tests"
-    if (any(seg in ("doc", "docs", "rfcs", "examples", "migrations") for seg in parts[:-1])
+    if (any(seg in ("doc", "docs", "rfcs", "examples", "migrations", "website", "manual") for seg in parts[:-1])
             or base.startswith(("changelog", "readme", "license", "contributing"))
-            or base.endswith(DOC_EXTS)):
+            or base.endswith(DOC_EXTS)
+            or base.endswith((".svg", ".d.ts"))):
         return "docs"
     if (base.startswith(("dockerfile", "containerfile", "docker-compose", "caddyfile", "haproxy"))
             or any(seg in (".github", ".gitlab", "helm", "k8s", "kubernetes", "terraform", "deploy", "infra", "nginx", "envoy") for seg in parts[:-1])
@@ -398,12 +453,64 @@ def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=No
             yield path, rel, fn
 
 
+def _detect_go_124_plus(root):
+    go_mod = os.path.join(root, "go.mod")
+    if not os.path.isfile(go_mod) or os.path.islink(go_mod):
+        return False
+    try:
+        with open(go_mod, "r", encoding="utf-8-sig", errors="replace") as fh:
+            m = _GO_MOD_VER_RX.search(fh.read(4096))
+        return bool(m and int(m.group(1)) >= 24)
+    except (OSError, ValueError):
+        return False
+
+
+def _package_json_dep_lines(file_lines):
+    """Return 1-indexed line numbers inside dependencies/devDependencies/peerDependencies/optionalDependencies."""
+    allowed_keys = ('"dependencies"', '"devDependencies"', '"peerDependencies"', '"optionalDependencies"')
+    dep_lines = set()
+    in_deps = False
+    depth = 0
+    for idx, ln in enumerate(file_lines, 1):
+        if not in_deps:
+            stripped = ln.strip()
+            if any(stripped.startswith(k + ":") or stripped.startswith(k + " :") for k in allowed_keys):
+                if "{" in stripped:
+                    in_deps = True
+                    depth = stripped.count("{") - stripped.count("}")
+                    if depth <= 0:
+                        in_deps = False
+        else:
+            dep_lines.add(idx)
+            depth += ln.count("{") - ln.count("}")
+            if depth <= 0:
+                in_deps = False
+    return dep_lines
+
+
+def _cargo_toml_skip_lines(file_lines):
+    """Return 1-indexed line numbers under [package] (name=) or [workspace] (members) in Cargo.toml."""
+    skip = set()
+    section = ""
+    for idx, ln in enumerate(file_lines, 1):
+        s = ln.strip()
+        if s.startswith("["):
+            section = s.split("]", 1)[0].lstrip("[").strip().lower()
+            continue
+        if section == "package" and s.startswith("name"):
+            skip.add(idx)
+        elif section == "workspace":
+            skip.add(idx)
+    return skip
+
+
 def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_skips=None, skipped=None, only_files=None):
     self_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     scripts_dir = os.path.dirname(os.path.abspath(__file__))
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
     import ast_python
+    go_124_plus = _detect_go_124_plus(root)
     # Dedupe by (rule, file): keep first hit and track occurrence count
     deduped = {}
     files_scanned = 0
@@ -426,11 +533,23 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
         py_parsed, py_string_lines, py_ast_hits = False, set(), []
         if fn.endswith(".py"):
             py_parsed, py_string_lines, py_ast_hits, _ = ast_python.analyze_python(text)
+        text_low = text.lower()
         active_rules = [
             r for r in COMPILED
-            if not r[5] or any(fnmatch.fnmatch(fn, g) for g in r[5])
+            if (not r[5] or any(fnmatch.fnmatch(fn, g) for g in r[5]))
+            and any(k in text_low for k in _RULE_KEYWORDS.get(r[0], ("",)))
         ]
         file_lines = text.splitlines()
+        pkg_dep_lines = _package_json_dep_lines(file_lines) if fn == "package.json" else None
+        cargo_skip_lines = _cargo_toml_skip_lines(file_lines) if fn == "Cargo.toml" else None
+        file_has_pq_default = "x25519mlkem768" in text_low
+        if not active_rules and not (py_parsed and py_ast_hits):
+            for line in file_lines:
+                if len(line) > MAX_LINE_LEN:
+                    _record_skip(skipped, "long_lines")
+                    if long_line_skips is not None:
+                        long_line_skips.append(rel.replace("\\", "/"))
+            continue
         for lineno, line in enumerate(file_lines, 1):
             if len(line) > MAX_LINE_LEN:
                 _record_skip(skipped, "long_lines")
@@ -444,17 +563,34 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
             line_has_tls13 = None
             is_comment = None
             for rid, cat, sev, rx, note, _globs in active_rules:
+                if rid == "crypto-libs":
+                    if pkg_dep_lines is not None and lineno not in pkg_dep_lines:
+                        continue
+                    if cargo_skip_lines is not None and lineno in cargo_skip_lines:
+                        continue
                 if rx.search(line):
                     cur_rid, cur_sev, cur_note = rid, sev, note
                     if line_code is None:
                         line_code = INLINE_COMMENT.sub("", line)
                         is_comment = bool(COMMENT_LINE.match(line))
+                    if fn.endswith((".yaml", ".yml")) and _YAML_DESC_LINE.match(line):
+                        continue
+                    if fn.endswith(".rs") and cur_rid in ("tls-protocols", "kex-ecdh") and _RUST_WIRE_CODE_LINE.search(line_code):
+                        continue
+                    if cur_rid == "jwt-sig" and _QUOTED_ERROR_JWT.search(line_code):
+                        continue
                     if cur_rid in PQ_SUPPRESS:
                         if line_is_pq is None:
                             line_is_pq = bool(PQ_LINE.search(line_code))
                             if not line_is_pq and line_code.rstrip().endswith(":") and lineno < len(file_lines):
                                 nxt = INLINE_COMMENT.sub("", file_lines[lineno])
                                 if nxt.lstrip().startswith("-") and PQ_LINE.search(nxt):
+                                    line_is_pq = True
+                            if not line_is_pq and file_has_pq_default:
+                                w_lo = max(0, lineno - 8)
+                                w_hi = min(len(file_lines), lineno + 4)
+                                window = "\n".join(file_lines[w_lo:w_hi])
+                                if PQ_LINE.search(window) or (cur_rid == "tls-groups" and "defaultCurves" in line_code):
                                     line_is_pq = True
                         if line_is_pq:
                             if cur_rid == "tls-groups":
@@ -464,10 +600,17 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
                     if cur_rid == "tls-protocols":
                         if TLS_LABEL_MAP_LINE.search(line_code):
                             continue
+                        if fn.endswith(".go") and (_GO_STRUCT_TAG_LINE.search(line) or _GO_TLS_PARSER_CALL.search(line_code)):
+                            continue
                         if line_has_tls13 is None:
                             line_has_tls13 = bool(TLS13_LINE.search(line_code))
                         if line_has_tls13:
                             continue
+                        if fn.endswith(".go") and _GO_MIN_TLS12.search(line_code):
+                            nxt_block = "\n".join(file_lines[lineno:min(len(file_lines), lineno + 5)])
+                            if go_124_plus or "VersionTLS13" in nxt_block:
+                                cur_sev = "INFO"
+                                cur_note = "Allows TLS 1.2 fallback; Go 1.24+ still negotiates TLS 1.3 + X25519MLKEM768 by default."
 
                     # Confidence & downweighting for tests/docs/vendored/comments
                     if path_type in ("tests", "docs", "vendored"):
@@ -483,7 +626,7 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
                         confidence = "medium"
 
                     snippet = redact_secrets(line.strip())
-                    if cur_rid == "key-files":
+                    if cur_rid == "key-files" and "[content hidden]" not in snippet:
                         snippet = snippet[:30] + " [content hidden]"
 
                     key = (cur_rid, rel)
