@@ -285,7 +285,7 @@ def classify_path(rel: str) -> str:
                     "spec", "fixtures", "__fixtures__", "e2e", "testdata") for seg in parts[:-1])
             or base.endswith(("_test.go", "_test.py", ".test.js", ".test.jsx", ".test.ts", ".test.tsx",
                               ".spec.js", ".spec.jsx", ".spec.ts", ".spec.tsx",
-                              ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx"))
+                              ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", ".t"))
             or orig_base.endswith(("Test.java", "Tests.java", "Test.cs", "Tests.cs"))
             or base.startswith("test_")):
         return "tests"
