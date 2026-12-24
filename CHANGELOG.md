@@ -1,9 +1,23 @@
 # Changelog
 
 ## Unreleased
-- **Recall, multi-output & metadata (`scan_repo.py`, `cbom.py`, `graph.py`)**: keep rule ID `rsa-sign` non-breaking while updating its description for asymmetric signing, add `skill_version` (`0.1.0-beta.6-dev`) metadata to `SKILL.md` / `--json-out` / CBOM / Graph outputs, and add `--json-out`, `--cbom-out`, `--graph-out`, `--sarif-out` single-pass outputs plus capped `skipped_files`.
-- **Recall & precision (`scan_repo.py`, `cbom.py`, `graph.py`)**: add `_RULE_KEYWORDS` prefilter (3.7x+ speedup), Go/Rust TLS precision fixes, structured `package.json`/`Cargo.toml` manifest parsing, expanded `classify_path()`, `aws_lc_rs`/`ring`/`jose`/`pki.Generate*` recall, CBOM schema/primitive/dedup fixes, and graph/redaction/AST fixes (`#288`, `#293`, `#294`, `#295`).
-- `scan_repo.py`, `SKILL.md`, `agent-setup.md`, `replacements.md`: add `INFO` `backup-upload` lead rule for outbound backup/storage uploads (`pg_dump`, `mysqldump`, `mongodump`, `azcopy`, `aws s3`, `az storage blob upload`, `gsutil`, `rclone`, `restic`, `borg`), fix contradictory `disable-model-invocation: true` wording in `agent-setup.md`, separate trailing prose from `$ARGUMENTS`/`{{args}}` in `pqc-scan`, and add exposure-aware triage, idempotent key-gen/DR rules, and `pqc-report-full.md` action-plan table columns.
+
+## v0.1.0-beta.6 (2026-12-24)
+- **Performance & precision (`scan_repo.py`)**:
+  - Add zero-backtracking lowercase keyword prefilter (`_RULE_KEYWORDS`) and hoist per-file glob filtering + `ast_python` import, cutting total 6-repo scan time (`5,186` files) from `383.5s` to `~16.7s` single-pass (4 artifacts).
+  - Fix Go/Rust TLS precision: suppress Go `(*ecdsa.PublicKey).ECDH()` conversions, Go `tls.VersionTLS1[012]: "TLSv1..."` label maps, struct tags (`TLSMinVersion string`), `ciphers.TLSVersion(...)` wrappers, dynamic `CurvePreferences = append(..., var)` loops, `len(...CurvePreferences)` checks, `MinVersion: x.TLSMinVersion` pass-throughs, Rust enum wire-code match arms, quoted error strings, and CRD YAML `description:` lines; downgrade Go 1.24+ `MinVersion: tls.VersionTLS12` to `INFO`; add block-level `PQ_SUPPRESS`.
+  - Parse `package.json` dependency blocks only and skip `[package] name =` / `[workspace]` in `Cargo.toml`.
+  - Expand `classify_path()` for `.t` Cram/Perl tests (`#292`), `*_test.rs`, `benches/`, `bogo/`, `test-ca/`, `rustls-test/`, `rustls-provider-test/`, `make/config/pebble/`, `contrib/local-environment/`, `website/`, `manual/`, `*.svg`, and `*.d.ts`.
+  - Fix Go `token :=` redaction corruption and `key-files` double-slice redaction (`[content hidden]`).
+- **Recall, CBOM, graph & multi-output (`scan_repo.py`, `cbom.py`, `graph.py`, `ast_python.py`)**:
+  - Add recall for `aws_lc_rs::{agreement,kem,signature}`, `ring::{agreement,signature}`, `pki.GenerateECPrivateKey`/`GenerateRSAPrivateKey`, `jose` call sites, numeric WebAuthn COSE ID arrays, `INFO` `backup-upload` (including cloud storage SDKs), and Python `Ed25519`/`Ed448`/`X25519`/`X448` `PrivateKey.generate()`.
+  - Add simultaneous single-pass `--json-out`, `--cbom-out`, `--graph-out`, `--sarif-out` outputs, capped `skipped_files` (max 50/reason), and `skill_version` (`0.1.0-beta.6`) metadata across `SKILL.md` body, `--json-out`, CBOM, and Graph.
+  - `cbom.py`: omit `algorithmProperties` on non-`algorithm` CycloneDX 1.6 assets, split `pqc-present` (`signature` vs `kem`), anchor `PQC_READY_PKGS` matching, drop blanket `golang.org/x/crypto >= 0.31`, expand `CRYPTO_PKG_RX`, deduplicate `go.sum` and `library` components by `purl`, emit top-level `dependencies`, add `yarn.lock`, `pnpm-lock.yaml`, `Pipfile.lock`, and `Gemfile.lock` parsers, and enforce skip-dirs + symlink `commonpath` guards.
+  - `graph.py`: version `lib_id`, route `INFO` inventory to `SKIPPED`, stop marking `.github/` as `exposure="external"`, escape `"` in Mermaid edge labels, and skip redundant Python `os.walk` on non-Python repos.
+- **Security, tooling & skill guidance**:
+  - Eliminate shell injection in `action.yml` and block CGNAT (`100.64.0.0/10`) in `check_tls.py` (`#303`).
+  - Extract `references/report-template.md` and slim `SKILL.md` (`#287`); add `tools/check_report.py --full` validator (`#285`); add exposure-aware triage, idempotent key-gen/DR rules, and action-plan table columns (`#284`).
+  - Enforce YAML mapping structure for `SKILL.md` `metadata:` in `tools/check.py` (`#296`) with regression tests in `tests/test_frontmatter.py` (`#306`).
 
 ## v0.1.0-beta.5 (2026-12-24)
 - **Security & TLS probing**:

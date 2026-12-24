@@ -340,7 +340,7 @@ def _asset_primitive_and_name(finding):
     return asset_type, primitive, name
 
 
-def build_cbom(findings, repo_root, files_scanned, skill_version="0.1.0-beta.6-dev"):
+def build_cbom(findings, repo_root, files_scanned, skill_version="0.1.0-beta.6"):
     """Build a deterministic CycloneDX 1.6 CBOM dictionary."""
     components = []
     dependencies = []
