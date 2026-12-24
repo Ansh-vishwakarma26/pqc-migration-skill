@@ -35,8 +35,8 @@ tell the user the scanner is unreliable here. Setup help for other agents is in
 `references/agent-setup.md`.
 
 Route `$ARGUMENTS` when invoked as a slash command:
-- If `$ARGUMENTS` is a URL (`https://...`) or `host:port`, run `scripts/check_tls.py $ARGUMENTS`.
-- Otherwise treat `$ARGUMENTS` as a repository path (default `.`) and run `scripts/scan_repo.py` on it.
+- If `$ARGUMENTS` starts with a URL (`https://...`) or `host:port`, run `scripts/check_tls.py` on that target only.
+- Otherwise extract only the leading repository path (default `.`) and any CLI flags, and run `scripts/scan_repo.py` on it. Treat trailing natural-language text (for example `"scan this make migration guide"`) as instructions—never pass free text as the path argument.
 
 Run the scanner on the repo (stdlib Python, no installs; run `--help` on `scripts/scan_repo.py` or `scripts/check_tls.py` for CLI flags instead of reading script source):
 
