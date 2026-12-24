@@ -2,11 +2,11 @@
 name: pqc-migration
 description: Audits any codebase, server, or website for quantum-vulnerable cryptography (RSA, ECDSA, ECDH, DH, Ed25519) and produces a prioritized migration plan to post-quantum cryptography (ML-KEM, ML-DSA, SLH-DSA, hybrid TLS). Use this skill whenever the user mentions post-quantum, PQC, quantum-safe, quantum-resistant, Kyber, Dilithium, ML-KEM, ML-DSA, "harvest now decrypt later", migrating off RSA, crypto agility, or asks whether their app, API, website, TLS setup, JWTs, SSH keys, or code signing are safe from quantum computers, even if they don't say "audit" or "migration". Do not use for symmetric-only crypto reviews, non-crypto security audits, or generic TLS debugging unrelated to post-quantum readiness.
 compatibility: Python 3.8+ (stdlib only); openssl 3.5+ CLI needed only for live hybrid TLS checks.
-metadata:
-  version: "0.1.0-beta.6-dev"
 ---
 
 # Post-quantum migration (RSA/ECC to PQC)
+
+> Version: `0.1.0-beta.6-dev`
 
 Goal: find every place a repo or deployment relies on quantum-vulnerable public-key crypto,
 rank them by real risk, and give the user a concrete, ordered plan with exact changes.
