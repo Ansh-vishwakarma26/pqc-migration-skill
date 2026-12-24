@@ -346,7 +346,7 @@ def classify_path(rel: str) -> str:
             or "contrib/local-environment/" in p
             or base.endswith(("_test.go", "_test.py", "_test.rs", ".test.js", ".test.jsx", ".test.ts", ".test.tsx",
                               ".spec.js", ".spec.jsx", ".spec.ts", ".spec.tsx",
-                              ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx"))
+                              ".cy.js", ".cy.jsx", ".cy.ts", ".cy.tsx", ".t"))
             or orig_base.endswith(("Test.java", "Tests.java", "Test.cs", "Tests.cs"))
             or base.startswith("test_")):
         return "tests"

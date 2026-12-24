@@ -368,11 +368,14 @@ class TestScannerCLI(unittest.TestCase):
                 "Button.spec.tsx",
                 "AuthTest.java",
                 "CryptoTests.cs",
+                "jose-util.t",
             ]
             for fn in test_files:
                 with open(os.path.join(d, fn), "w", encoding="utf-8") as fh:
                     fh.write("RS256\n")
             with open(os.path.join(d, "contest.java"), "w", encoding="utf-8") as fh:
+                fh.write("RS256\n")
+            with open(os.path.join(d, "app.ts"), "w", encoding="utf-8") as fh:
                 fh.write("RS256\n")
 
             r = self._run(d, "--json")
@@ -381,6 +384,7 @@ class TestScannerCLI(unittest.TestCase):
             for fn in test_files:
                 self.assertEqual(by_file[fn], "tests", fn)
             self.assertEqual(by_file["contest.java"], "src")
+            self.assertEqual(by_file["app.ts"], "src")
 
     def test_classify_path_mocks_dir_is_tests(self):
         with tempfile.TemporaryDirectory() as d:
