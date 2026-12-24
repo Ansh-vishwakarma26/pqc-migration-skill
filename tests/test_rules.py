@@ -251,10 +251,12 @@ class TestRules(unittest.TestCase):
 
     def test_backup_upload_rule_is_info_lead(self):
         pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "backup-upload", "pos"), [])
-        hit = next(f for f in pos_findings if f["rule"] == "backup-upload" and f["file"] == "backup.sh")
-        self.assertEqual(hit["severity"], "INFO")
-        self.assertEqual(hit["category"], "backup")
-        self.assertEqual(hit["lines"], [2, 3, 4])
+        by_file = {f["file"]: f for f in pos_findings if f["rule"] == "backup-upload"}
+        self.assertEqual(by_file["backup.sh"]["severity"], "INFO")
+        self.assertEqual(by_file["backup.sh"]["category"], "backup")
+        self.assertEqual(by_file["backup.sh"]["lines"], [2, 3, 4])
+        self.assertEqual(by_file["storage_sdk.py"]["lines"], [2, 5])
+        self.assertEqual(by_file["blob.ts"]["lines"], [1, 2])
 
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "backup-upload", "neg"), [])
         self.assertNotIn("backup-upload", [f["rule"] for f in neg_findings])

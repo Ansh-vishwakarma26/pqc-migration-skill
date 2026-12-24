@@ -123,7 +123,7 @@ RULES = [
 
     # ---- Outbound backups / uploads (lead for manual review) ----
     ("backup-upload", "backup", "INFO",
-     r"\b(?:pg_dump|mysqldump|mongodump|azcopy|aws\s+s3\s+(?:cp|sync)|az\s+storage\s+blob\s+upload|gsutil\s+(?:cp|rsync)|rclone\s+(?:copy|sync)|restic\s+backup|borg\s+create)\b",
+     r"(?:\b(?:pg_dump|mysqldump|mongodump|azcopy|aws\s+s3\s+(?:cp|sync)|az\s+storage\s+blob\s+upload|gsutil\s+(?:cp|rsync)|rclone\s+(?:copy|sync)|restic\s+backup|borg\s+create|s3(?:_client)?\.(?:upload_file|put_object)|BlobServiceClient|minio)\b|@azure/storage-blob|@google-cloud/storage)",
      "Outbound backup or storage upload. Confirm encryption before upload, off-VM key backup/restore, failure alerting, and data retention.", None),
 
     # ---- PQC already present (good news) ----
