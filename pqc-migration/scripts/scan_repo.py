@@ -37,6 +37,8 @@ SKIP_FILES = {
 MAX_BYTES = 1_000_000
 MAX_LINE_LEN = 2000
 MAX_BASELINE_BYTES = 5_000_000
+MAX_SKIPPED_FILES_PER_REASON = 50
+SKILL_VERSION = "0.1.0-beta.6-dev"
 _VALID_GIT_REF_RE = re.compile(r"^[A-Za-z0-9._/@^~:-]+$")
 SEV_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2, "INFO": 3}
 
@@ -50,7 +52,7 @@ DOCKER_FILES = ["Dockerfile*", "*.dockerfile", "Containerfile*", "docker-compose
 RULES = [
     # ---- Key exchange (HNDL: highest priority) ----
     ("kex-ecdh", "key-exchange", "HIGH",
-     r"(\b(?:createECDH|createDiffieHellman|ECDiffieHellman|X25519|x25519|x25519_dalek|dh\.generate_parameters|KeyAgreement\.getInstance)\b|(?<!\.)\bECDH\b|crypto/ecdh|\becdh\.(?:P256|P384|P521)\(\)|\bcrypto\.diffieHellman\b)",
+     r"(\b(?:createECDH|createDiffieHellman|ECDiffieHellman|X25519|x25519|x25519_dalek|dh\.generate_parameters|KeyAgreement\.getInstance)\b|(?<!\.)\bECDH\b|crypto/ecdh|\becdh\.(?:P256|P384|P521)\(\)|\bcrypto\.diffieHellman\b|aws_lc_rs::(?:agreement|kem)|ring::agreement)",
      "Classical key agreement. Use a hybrid (X25519MLKEM768) or ML-KEM instead.", None),
     ("tls-groups", "key-exchange", "HIGH",
      r"(ssl_ecdh_curve|ssl_conf_command\s+Groups|SSLOpenSSLConfCmd\s+Groups|ecdhCurve|ecdh_curves|CurvePreferences|curvePreferences|supported_groups|^\s*curves\s+[A-Za-z0-9:_-]+|\bcurves\s+(?:X25519|P-256|P-384|P-521|prime256v1|secp\d+r\d|ffdhe\d+|X448)\b)",
@@ -78,11 +80,11 @@ RULES = [
 
     # ---- Key generation (RSA / ECC / DSA) ----
     ("rsa-keygen", "key-generation", "MEDIUM",
-     r"(rsa\.generate_private_key|RSA\.generate|rsa\.GenerateKey|generateKeyPair(Sync)?\(\s*[\"']rsa|KeyPairGenerator\.getInstance\(\s*[\"']RSA|openssl\s+genrsa|openssl\s+genpkey[^\n]*?-algorithm\s+(?i:RSA)\b|-newkey\s+rsa|rsa:\d{3,4}|ssh-keygen[^\n]*-t\s+rsa|NodeRSA|node-rsa|RSA_generate_key|RSACryptoServiceProvider|RSA\.Create|openssl_pkey_new|OpenSSL::PKey::RSA|RsaPrivateKey::new|RsaKeyPairGenerator)",
+     r"(rsa\.generate_private_key|RSA\.generate|rsa\.GenerateKey|pki\.GenerateRSAPrivateKey\s*\(|generateKeyPair(Sync)?\(\s*[\"']rsa|KeyPairGenerator\.getInstance\(\s*[\"']RSA|openssl\s+genrsa|openssl\s+genpkey[^\n]*?-algorithm\s+(?i:RSA)\b|-newkey\s+rsa|rsa:\d{3,4}|ssh-keygen[^\n]*-t\s+rsa|NodeRSA|node-rsa|RSA_generate_key|RSACryptoServiceProvider|RSA\.Create|openssl_pkey_new|OpenSSL::PKey::RSA|RsaPrivateKey::new|RsaKeyPairGenerator)",
      "RSA key generation. Inventory what the key protects and plan a PQ replacement (see references).", None),
     ("ecc-keygen", "key-generation", "MEDIUM",
      r"(\bCrypto\.PublicKey\.ECC\b|\bfrom\s+Crypto\.PublicKey\s+import\s+ECC\b|"
-     r"ec\.generate_private_key|ecdsa\.GenerateKey|elliptic\.P(256|384|521)|KeyPairGenerator\.getInstance\(\s*[\"'](?:EC|Ed25519|Ed448|EdDSA)|"
+     r"ec\.generate_private_key|ecdsa\.GenerateKey|pki\.GenerateECPrivateKey\s*\(|elliptic\.P(256|384|521)|KeyPairGenerator\.getInstance\(\s*[\"'](?:EC|Ed25519|Ed448|EdDSA)|"
      r"\bECGenParameterSpec\b|ed25519\.GenerateKey|Ed25519PrivateKey|generateKeyPair(Sync)?\(\s*[\"'](ec|ed25519)|openssl\s+ecparam|openssl\s+genpkey[^\n]*?-algorithm\s+(?i:EC|ED25519|X25519)\b|OpenSSL::PKey::EC\.(?:generate|new)\s*\(|ECDsa\.Create|p256::|p384::|SigningKey::random|ssh-keygen[^\n]*-t\s+(ecdsa|ed25519))",
      "Elliptic-curve keys are also broken by Shor's algorithm. Treat like RSA.", None),
     ("dsa-keygen", "key-generation", "MEDIUM",
@@ -101,12 +103,12 @@ RULES = [
 
     # ---- Signatures ----
     ("jwt-sig", "signature", "MEDIUM",
-     r"\b(RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA)\b",
+     r"(\b(?:RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA|jwtVerify|SignJWT|createRemoteJWKSet|importPKCS8|importSPKI|importJWK)\b|(?:SUPPORTED_ALGORITHM_IDS|pubKeyCredParams)[^\n]*\[[^\]]*(?:-7|-8|-257|-35|-36|-37)\b)",
      "JWT/JOSE signature algorithm. Short-lived auth tokens: lower urgency. Keep the algorithm configurable.", None),
     ("rsa-sign", "signature", "MEDIUM",
-     r"(SignPKCS1v15|VerifyPKCS1v15|SignPSS|VerifyPSS|\bpadding\.PSS\b|SHA\d+withRSA|SHA\d+withECDSA|createSign\(|createVerify\(|RSA_sign|rsa\.sign|rsa\.verify|\becdsa\.(?:Sign(?:ASN1)?|Verify(?:ASN1)?)\(|\bx509\.(?:(?:SHA(?:1|256|384|512)|MD5)WithRSA(?:PSS)?|ECDSAWithSHA(?:1|256|384|512)|DSAWithSHA(?:1|256)|PureEd25519)\b|\bed25519\.(?:Sign|Verify)\(|"
+     r"(SignPKCS1v15|VerifyPKCS1v15|SignPSS|VerifyPSS|\bpadding\.PSS\b|SHA\d+withRSA|SHA\d+withECDSA|createSign\(|createVerify\(|RSA_sign|rsa\.sign|rsa\.verify|\becdsa\.(?:Sign(?:ASN1)?|Verify(?:ASN1)?)\(|\bx509\.(?:(?:SHA(?:1|256|384|512)|MD5)WithRSA(?:PSS)?|ECDSAWithSHA(?:1|256|384|512)|DSAWithSHA(?:1|256)|PureEd25519)\b|\bed25519\.(?:Sign|Verify)\(|aws_lc_rs::signature::(?:EcdsaKeyPair|Ed25519KeyPair|RsaKeyPair)|ring::signature|"
      r"Crypto\.Signature\.(?:pkcs1_15|pss)\b|from\s+Crypto\.Signature\s+import\s+(?:[^\n#]*,\s*)?(?:pkcs1_15|pss)\b|ssh-rsa(?!\s+AAAA)|ecdsa-sha2(?!-\S+\s+AAAA)(?!\s+AAAA))",
-     "Classical signing/verification. Long-lived signatures (code, firmware, documents) are higher priority.", None),
+     "Classical asymmetric signing/verification. Long-lived signatures (code, firmware, documents) are higher priority.", None),
     ("codesign", "signature", "MEDIUM",
      r"(gpg\s+(?:--(?:sign|detach-sign|clearsign)|-s\b)|cosign\s+(?:sign|attest)\b|signtool|jarsigner|codesign\s|minisign|openssl\s+dgst\s+-sign)",
      "Code/artifact signing. Long-lived: plan ML-DSA / SLH-DSA (or hybrid) as tooling matures.", None),
@@ -154,7 +156,8 @@ COMPILED = [(i, c, s, re.compile(p, re.IGNORECASE if i in {"tls-protocols", "old
             for i, c, s, p, n, g in RULES]
 # Lowercase literal substrings guaranteed to appear in any match for each rule (fast C-level prefilter).
 _RULE_KEYWORDS = {
-    "kex-ecdh": ("ecdh", "diffiehellman", "x25519", "dh.generate_parameters", "keyagreement.getinstance"),
+    "kex-ecdh": ("ecdh", "diffiehellman", "x25519", "dh.generate_parameters", "keyagreement.getinstance",
+                 "aws_lc_rs::agreement", "aws_lc_rs::kem", "ring::agreement"),
     "tls-groups": ("ssl_ecdh_curve", "ssl_conf_command", "sslopensslconfcmd", "ecdhcurve", "ecdh_curves",
                    "curvepreferences", "supported_groups", "curves"),
     "tls-protocols": ("ssl_protocols", "min_version", "minversion", "tls_minimum_protocol_version",
@@ -172,15 +175,19 @@ _RULE_KEYWORDS = {
                     "openssl_private_decrypt", "public_encrypt", "private_decrypt",
                     "pkcs1v15encrypt", "oaep::new"),
     "pgp-encrypt": ("openpgp", "pgpainless", "python-gnupg", "gnupg.gpg", "gpg"),
-    "rsa-keygen": ("rsa", "generatekeypair", "keypairgenerator", "openssl", "genrsa", "genpkey"),
+    "rsa-keygen": ("rsa", "generatekeypair", "keypairgenerator", "openssl", "genrsa", "genpkey",
+                   "pki.generatersaprivatekey"),
     "ecc-keygen": ("ecc", "ec.generate_private_key", "ecdsa", "elliptic.p", "keypairgenerator",
                    "ecgenparameterspec", "ed25519", "generatekeypair", "openssl", "pkey::ec",
-                   "p256::", "p384::", "signingkey::random", "ssh-keygen"),
+                   "p256::", "p384::", "signingkey::random", "ssh-keygen", "pki.generateecprivatekey"),
     "dsa-keygen": ("dsa", "keypairgenerator", "generatekeypair", "openssl"),
-    "jwt-sig": ("rs256", "rs384", "rs512", "ps256", "ps384", "ps512", "es256", "es384", "es512", "eddsa"),
+    "jwt-sig": ("rs256", "rs384", "rs512", "ps256", "ps384", "ps512", "es256", "es384", "es512", "eddsa",
+                "jwtverify", "signjwt", "createremotejwkset", "importpkcs8", "importspki", "importjwk",
+                "supported_algorithm_ids", "pubkeycredparams"),
     "rsa-sign": ("signpkcs1v15", "verifypkcs1v15", "signpss", "verifypss", "padding.pss",
                  "withrsa", "withecdsa", "createsign(", "createverify(", "rsa_sign",
                  "rsa.sign", "rsa.verify", "ecdsa.", "x509.", "ed25519.",
+                 "aws_lc_rs::signature", "ring::signature",
                  "crypto.signature", "ssh-rsa", "ecdsa-sha2"),
     "codesign": ("gpg", "cosign", "signtool", "jarsigner", "codesign", "minisign", "openssl"),
     "key-files": ("-----begin", "ssh-rsa aaaa", "ecdsa-sha2-nistp", "ssh-ed25519 aaaa"),
@@ -376,12 +383,17 @@ def _strip_dot_slash(pattern):
     return pattern
 
 
-def _record_skip(skipped, reason):
+def _record_skip(skipped, reason, skipped_files=None, rel_path=None):
     if skipped is not None:
         skipped[reason] = skipped.get(reason, 0) + 1
+    if skipped_files is not None and rel_path:
+        bucket = skipped_files.setdefault(reason, [])
+        norm = rel_path.replace("\\", "/")
+        if len(bucket) < MAX_SKIPPED_FILES_PER_REASON and norm not in bucket:
+            bucket.append(norm)
 
 
-def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=None, skipped=None, only_files=None):
+def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=None, skipped=None, only_files=None, skipped_files=None):
     excludes = [_strip_dot_slash(g) for g in excludes]
     gi_by_dir = {"": load_gitignore(root, "")}
     pqcignore_rules = pqcignore_rules or []
@@ -445,7 +457,7 @@ def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=No
                 continue
             try:
                 if os.path.getsize(path) > MAX_BYTES:
-                    _record_skip(skipped, "oversized")
+                    _record_skip(skipped, "oversized", skipped_files, rel_posix)
                     continue
             except OSError:
                 _record_skip(skipped, "permission_error")
@@ -504,7 +516,7 @@ def _cargo_toml_skip_lines(file_lines):
     return skip
 
 
-def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_skips=None, skipped=None, only_files=None):
+def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_skips=None, skipped=None, only_files=None, skipped_files=None):
     self_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     scripts_dir = os.path.dirname(os.path.abspath(__file__))
     if scripts_dir not in sys.path:
@@ -514,13 +526,13 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
     # Dedupe by (rule, file): keep first hit and track occurrence count
     deduped = {}
     files_scanned = 0
-    for path, rel, fn in iter_files(root, excludes, self_dir, pqcignore_rules, pqcignore_hits, skipped, only_files):
+    for path, rel, fn in iter_files(root, excludes, self_dir, pqcignore_rules, pqcignore_hits, skipped, only_files, skipped_files):
         try:
             with open(path, "rb") as f:
                 head = f.read(2048)
                 is_utf16_bom = head.startswith((b"\xff\xfe", b"\xfe\xff"))
                 if not is_utf16_bom and is_binary(head):
-                    _record_skip(skipped, "utf16_or_binary")
+                    _record_skip(skipped, "utf16_or_binary", skipped_files, rel)
                     continue
                 f.seek(0)
                 raw = f.read()
@@ -991,6 +1003,10 @@ def main():
     ap.add_argument("--baseline", help="path to baseline JSON; suppress matching existing findings")
     ap.add_argument("--write-baseline", help="write current findings to a baseline JSON file")
     ap.add_argument("--diff", dest="diff_base", help="scan only files changed since <git_ref>...HEAD")
+    ap.add_argument("--json-out", help="write JSON output to PATH in the same scan pass")
+    ap.add_argument("--cbom-out", help="write CycloneDX 1.6 CBOM JSON to PATH in the same scan pass")
+    ap.add_argument("--graph-out", help="write dependency graph JSON/Mermaid to PATH in the same scan pass")
+    ap.add_argument("--sarif-out", help="write SARIF 2.1.0 JSON to PATH in the same scan pass")
     args = ap.parse_args()
 
     if args.max_per_rule is not None and args.max_per_rule <= 0:
@@ -1028,7 +1044,8 @@ def main():
     pqcignore_hits = []
     long_line_skips = []
     skipped_counts = {}
-    findings, n = scan(root, args.exclude, pqcignore_rules, pqcignore_hits, long_line_skips, skipped_counts, only_files)
+    skipped_files = {}
+    findings, n = scan(root, args.exclude, pqcignore_rules, pqcignore_hits, long_line_skips, skipped_counts, only_files, skipped_files)
     findings.sort(key=lambda f: (SEV_ORDER[f["severity"]], f["rule"], f["file"], f["line"]))
 
     if args.write_baseline:
@@ -1040,8 +1057,12 @@ def main():
     if baseline_fps is not None:
         findings = [f for f in findings if finding_fingerprint(f) not in baseline_fps]
 
-    if args.json:
-        payload = {"schema_version": 1, "files_scanned": n, "findings": findings}
+    def _build_json_payload(include_skill_version=False):
+        payload = {"schema_version": 1}
+        if include_skill_version:
+            payload["skill_version"] = SKILL_VERSION
+        payload["files_scanned"] = n
+        payload["findings"] = findings
         if is_repo_local:
             payload["pqcignore_source"] = "repo-local ignore file applied"
         ignored = summarize_pqcignore(pqcignore_hits)
@@ -1055,21 +1076,46 @@ def main():
             }
         if skipped_counts:
             payload["skipped"] = dict(sorted(skipped_counts.items()))
-        print(json.dumps(payload, indent=2))
+        if skipped_files:
+            payload["skipped_files"] = {k: sorted(v) for k, v in sorted(skipped_files.items())}
+        return payload
+
+    def _write_out(out_path, content):
+        parent = os.path.dirname(os.path.abspath(out_path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(content if content.endswith("\n") else content + "\n")
+
+    scripts_dir = os.path.dirname(os.path.abspath(__file__))
+    if (args.cbom or args.cbom_out or args.graph or args.graph_out) and scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+
+    if args.json_out:
+        _write_out(args.json_out, json.dumps(_build_json_payload(include_skill_version=True), indent=2))
+    if args.sarif_out:
+        _write_out(args.sarif_out, render_sarif(findings))
+    if args.cbom_out:
+        import cbom
+        _write_out(args.cbom_out, json.dumps(cbom.build_cbom(findings, root, n, skill_version=SKILL_VERSION), indent=2))
+    if args.graph_out:
+        import graph
+        g_out = graph.build_graph(findings, root, n, skill_version=SKILL_VERSION)
+        _write_out(
+            args.graph_out,
+            graph.render_mermaid(g_out) if args.graph_format == "mermaid" else json.dumps(g_out, indent=2),
+        )
+
+    if args.json:
+        print(json.dumps(_build_json_payload(), indent=2))
     elif args.sarif:
         print(render_sarif(findings))
     elif args.cbom:
-        scripts_dir = os.path.dirname(os.path.abspath(__file__))
-        if scripts_dir not in sys.path:
-            sys.path.insert(0, scripts_dir)
         import cbom
-        print(json.dumps(cbom.build_cbom(findings, root, n), indent=2))
+        print(json.dumps(cbom.build_cbom(findings, root, n, skill_version=SKILL_VERSION), indent=2))
     elif args.graph:
-        scripts_dir = os.path.dirname(os.path.abspath(__file__))
-        if scripts_dir not in sys.path:
-            sys.path.insert(0, scripts_dir)
         import graph
-        graph_data = graph.build_graph(findings, root, n)
+        graph_data = graph.build_graph(findings, root, n, skill_version=SKILL_VERSION)
         if args.graph_format == "mermaid":
             print(graph.render_mermaid(graph_data))
         else:
