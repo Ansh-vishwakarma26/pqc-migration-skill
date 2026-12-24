@@ -40,15 +40,27 @@ class TestCBOM(unittest.TestCase):
                     "github.com/cloudflare/circl v1.5.0/go.mod h1:def=\n"
                 )
             with open(os.path.join(d, "uv.lock"), "w", encoding="utf-8") as fh:
-                fh.write('[[package]]\nname = "cryptography"\nversion = "44.0.1"\n')
+                fh.write(
+                    '[[package]]\nname = "cryptography"\nversion = "44.0.1"\n'
+                    '[[package]]\nname = "pyjwt"\nversion = "2.15.1"\n'
+                    '[[package]]\nname = "dkimpy"\nversion = "1.1.8"\n'
+                    '[[package]]\nname = "certifi"\nversion = "2026.10.19"\n'
+                    '[[package]]\nname = "pydantic"\nversion = "2.13.5"\n'
+                )
 
             deps = cbom.extract_lockfile_deps(d, {".git"})
             by_name = {x["name"]: x for x in deps}
-            self.assertEqual(set(by_name), {"jsonwebtoken", "p256", "github.com/cloudflare/circl", "cryptography"})
+            self.assertEqual(
+                set(by_name),
+                {"jsonwebtoken", "p256", "github.com/cloudflare/circl", "cryptography", "pyjwt", "dkimpy", "certifi"},
+            )
             self.assertEqual(by_name["jsonwebtoken"]["pqc_status"], "classical_only")
             self.assertEqual(by_name["p256"]["pqc_status"], "classical_only")
             self.assertEqual(by_name["github.com/cloudflare/circl"]["pqc_status"], "pqc_ready")
             self.assertEqual(by_name["cryptography"]["pqc_status"], "pqc_ready")
+            self.assertEqual(by_name["pyjwt"]["pqc_status"], "check_version")
+            self.assertEqual(by_name["dkimpy"]["pqc_status"], "check_version")
+            self.assertEqual(by_name["certifi"]["pqc_status"], "check_version")
             self.assertEqual(by_name["jsonwebtoken"]["purl"], "pkg:npm/jsonwebtoken@9.0.2")
 
     def test_cli_cbom_output_is_deterministic_cyclonedx_16(self):

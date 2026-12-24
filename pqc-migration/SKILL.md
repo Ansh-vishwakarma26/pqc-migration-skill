@@ -23,7 +23,7 @@ Two different risks, two different urgencies:
    certificates cannot move yet, because mainstream browsers don't support PQ certificates.
    Verify the current state with a quick search before stating this as fact.
 
-Symmetric crypto (AES-256, SHA-2/3) is fine. Don't flag it.
+Symmetric crypto (AES-256, SHA-2/3) is fine; don't flag it. AES-128 is not broken by Shor's algorithm either (lower Grover margin for long-lived confidentiality, not a `DO NOW`).
 
 ## Workflow
 
@@ -134,7 +134,7 @@ Rules for this format:
 - **Hybrid for key exchange**: keep the classical half (X25519) alongside ML-KEM.
 - **Default parameter sets**: ML-KEM-768, ML-DSA-65. SLH-DSA when the most conservative
   assumptions matter.
-- **Don't oversell**: don't claim a site is "quantum-safe" because key exchange is hybrid
+- **Don't oversell**: don't claim a site is "quantum-safe" (not even in `SKIPPED:`) because key exchange is hybrid
   while its certificate is still RSA. Say precisely which half is done.
 - **Don't scare**: current quantum computers can't break RSA-2048. The reason to move now
   is recorded traffic and slow migrations, not an imminent break.

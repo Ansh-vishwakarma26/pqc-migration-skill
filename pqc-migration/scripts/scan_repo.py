@@ -50,7 +50,7 @@ DOCKER_FILES = ["Dockerfile*", "*.dockerfile", "Containerfile*", "docker-compose
 RULES = [
     # ---- Key exchange (HNDL: highest priority) ----
     ("kex-ecdh", "key-exchange", "HIGH",
-     r"(\b(?:createECDH|createDiffieHellman|ECDH|ECDiffieHellman|X25519|x25519|x25519_dalek|dh\.generate_parameters|KeyAgreement\.getInstance)\b|crypto/ecdh|\becdh\.(?:P256|P384|P521)\(\)|\bcrypto\.diffieHellman\b)",
+     r"(\b(?:createECDH|createDiffieHellman|ECDiffieHellman|X25519|x25519|x25519_dalek|dh\.generate_parameters|KeyAgreement\.getInstance)\b|(?<!\.)\bECDH\b|crypto/ecdh|\becdh\.(?:P256|P384|P521)\(\)|\bcrypto\.diffieHellman\b)",
      "Classical key agreement. Use a hybrid (X25519MLKEM768) or ML-KEM instead.", None),
     ("tls-groups", "key-exchange", "HIGH",
      r"(ssl_ecdh_curve|ssl_conf_command\s+Groups|SSLOpenSSLConfCmd\s+Groups|ecdhCurve|ecdh_curves|CurvePreferences|curvePreferences|supported_groups|^\s*curves\s+[A-Za-z0-9:_-]+|\bcurves\s+(?:X25519|P-256|P-384|P-521|prime256v1|secp\d+r\d|ffdhe\d+|X448)\b)",
@@ -134,6 +134,7 @@ RULES = [
 
 PQ_LINE = re.compile(r"ML-?KEM|MLKEM|Kyber|\bHQC\b", re.IGNORECASE)
 TLS13_LINE = re.compile(r"TLSv?1[._]3|TLS13|\b1\.3\b|tls1\.3", re.IGNORECASE)
+TLS_LABEL_MAP_LINE = re.compile(r"""\btls\.VersionTLS1[012]\s*:\s*["']TLSv?1""")
 PQ_SUPPRESS = {"kex-ecdh", "tls-groups", "ecc-keygen"}
 COMMENT_LINE = re.compile(r"^\s*(?:#|//|/\*|\*|<!--|;)")
 INLINE_COMMENT = re.compile(r"(?:^|\s)(?:#|//).*$|/\*.*?(?:\*/|$)")
@@ -399,6 +400,10 @@ def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=No
 
 def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_skips=None, skipped=None, only_files=None):
     self_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    scripts_dir = os.path.dirname(os.path.abspath(__file__))
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import ast_python
     # Dedupe by (rule, file): keep first hit and track occurrence count
     deduped = {}
     files_scanned = 0
@@ -420,11 +425,11 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
         path_type = classify_path(rel)
         py_parsed, py_string_lines, py_ast_hits = False, set(), []
         if fn.endswith(".py"):
-            scripts_dir = os.path.dirname(os.path.abspath(__file__))
-            if scripts_dir not in sys.path:
-                sys.path.insert(0, scripts_dir)
-            import ast_python
             py_parsed, py_string_lines, py_ast_hits, _ = ast_python.analyze_python(text)
+        active_rules = [
+            r for r in COMPILED
+            if not r[5] or any(fnmatch.fnmatch(fn, g) for g in r[5])
+        ]
         file_lines = text.splitlines()
         for lineno, line in enumerate(file_lines, 1):
             if len(line) > MAX_LINE_LEN:
@@ -434,26 +439,35 @@ def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_sk
                 continue
             if py_parsed and lineno in py_string_lines:
                 continue
-            line_code = INLINE_COMMENT.sub("", line)
-            line_is_pq = bool(PQ_LINE.search(line_code))
-            if not line_is_pq and line_code.rstrip().endswith(":") and lineno < len(file_lines):
-                nxt = INLINE_COMMENT.sub("", file_lines[lineno])
-                if nxt.lstrip().startswith("-") and PQ_LINE.search(nxt):
-                    line_is_pq = True
-            line_has_tls13 = bool(TLS13_LINE.search(line_code))
-            is_comment = bool(COMMENT_LINE.match(line))
-            for rid, cat, sev, rx, note, globs in COMPILED:
-                if globs and not any(fnmatch.fnmatch(fn, g) for g in globs):
-                    continue
+            line_code = None
+            line_is_pq = None
+            line_has_tls13 = None
+            is_comment = None
+            for rid, cat, sev, rx, note, _globs in active_rules:
                 if rx.search(line):
                     cur_rid, cur_sev, cur_note = rid, sev, note
-                    if line_is_pq and cur_rid in PQ_SUPPRESS:
-                        if cur_rid == "tls-groups":
-                            cur_sev, cur_note, cur_rid = "INFO", "Post-quantum hybrid group configured: good.", "tls-groups-pq"
-                        else:
+                    if line_code is None:
+                        line_code = INLINE_COMMENT.sub("", line)
+                        is_comment = bool(COMMENT_LINE.match(line))
+                    if cur_rid in PQ_SUPPRESS:
+                        if line_is_pq is None:
+                            line_is_pq = bool(PQ_LINE.search(line_code))
+                            if not line_is_pq and line_code.rstrip().endswith(":") and lineno < len(file_lines):
+                                nxt = INLINE_COMMENT.sub("", file_lines[lineno])
+                                if nxt.lstrip().startswith("-") and PQ_LINE.search(nxt):
+                                    line_is_pq = True
+                        if line_is_pq:
+                            if cur_rid == "tls-groups":
+                                cur_sev, cur_note, cur_rid = "INFO", "Post-quantum hybrid group configured: good.", "tls-groups-pq"
+                            else:
+                                continue
+                    if cur_rid == "tls-protocols":
+                        if TLS_LABEL_MAP_LINE.search(line_code):
                             continue
-                    if cur_rid == "tls-protocols" and line_has_tls13:
-                        continue
+                        if line_has_tls13 is None:
+                            line_has_tls13 = bool(TLS13_LINE.search(line_code))
+                        if line_has_tls13:
+                            continue
 
                     # Confidence & downweighting for tests/docs/vendored/comments
                     if path_type in ("tests", "docs", "vendored"):
