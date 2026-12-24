@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "skill_version": "0.1.0-beta.6-dev",
   "files_scanned": 4,
   "findings": [
     {
@@ -60,7 +61,7 @@
       ],
       "count": 1,
       "snippet": "jwt.sign(p, k, { algorithm: 'RS256' });",
-      "note": "JWT/JOSE signature algorithm. Short-lived auth tokens: lower urgency. Keep the algorithm configurable."
+      "note": "JWT/JOSE/WebAuthn signature algorithm. Short-lived auth tokens: lower urgency. Keep the algorithm configurable."
     },
     {
       "rule": "rsa-keygen",

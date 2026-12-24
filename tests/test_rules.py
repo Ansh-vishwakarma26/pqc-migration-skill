@@ -150,7 +150,7 @@ class TestRules(unittest.TestCase):
         self.assertNotIn("hash_node.js", [f["file"] for f in neg_findings if f["rule"] == "kex-ecdh"])
 
     def test_rsa_sign_skips_public_key_lines(self):
-        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "neg"), [])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "asymmetric-sign", "neg"), [])
         for fn in ("id_rsa.pub", "id_ecdsa.pub"):
             pub_rules = [f["rule"] for f in neg_findings if f["file"] == fn]
             self.assertEqual(pub_rules, ["key-files"], f"{fn} got unexpected rules: {pub_rules}")
@@ -158,18 +158,18 @@ class TestRules(unittest.TestCase):
     def test_python_padding_oaep_pss_and_cosign_attest(self):
         enc_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-encrypt", "pos"), [])
         self.assertIn("rsa-encrypt", [f["rule"] for f in enc_pos if f["file"] == "py_oaep.py"])
-        sign_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "pos"), [])
-        self.assertIn("rsa-sign", [f["rule"] for f in sign_pos if f["file"] == "py_pss.py"])
+        sign_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "asymmetric-sign", "pos"), [])
+        self.assertIn("asymmetric-sign", [f["rule"] for f in sign_pos if f["file"] == "py_pss.py"])
         cs_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "codesign", "pos"), [])
         self.assertIn("codesign", [f["rule"] for f in cs_pos if f["file"] == "cosign_attest.sh"])
         cs_neg, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "codesign", "neg"), [])
         self.assertNotIn("codesign", [f["rule"] for f in cs_neg if f["file"] == "cosign_verify.sh"])
 
     def test_rsa_sign_matches_pycryptodome_signature_modules(self):
-        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "pos"), [])
-        self.assertIn("rsa-sign", [f["rule"] for f in pos_findings if f["file"] == "py_pycryptodome.py"])
-        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "neg"), [])
-        self.assertNotIn("rsa-sign", [f["rule"] for f in neg_findings if f["file"] == "py_pycryptodome_hash.py"])
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "asymmetric-sign", "pos"), [])
+        self.assertIn("asymmetric-sign", [f["rule"] for f in pos_findings if f["file"] == "py_pycryptodome.py"])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "asymmetric-sign", "neg"), [])
+        self.assertNotIn("asymmetric-sign", [f["rule"] for f in neg_findings if f["file"] == "py_pycryptodome_hash.py"])
 
     def test_ecc_keygen_matches_ruby_openssl_constructors(self):
         pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "ecc-keygen", "pos"), [])
@@ -223,11 +223,11 @@ class TestRules(unittest.TestCase):
         self.assertNotIn("tls-protocols", [f["rule"] for f in neg_findings if f["file"] == "rustls_tls13.rs"])
 
     def test_go_ecdsa_and_ed25519_sign(self):
-        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "pos"), [])
-        go = next(f for f in pos_findings if f["rule"] == "rsa-sign" and f["file"] == "go_ecdsa_ed25519.go")
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "asymmetric-sign", "pos"), [])
+        go = next(f for f in pos_findings if f["rule"] == "asymmetric-sign" and f["file"] == "go_ecdsa_ed25519.go")
         self.assertEqual(go["lines"], [10, 11, 12])
-        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "rsa-sign", "neg"), [])
-        self.assertNotIn("rsa-sign", [f["rule"] for f in neg_findings if f["file"] == "go_hmac.go"])
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "asymmetric-sign", "neg"), [])
+        self.assertNotIn("asymmetric-sign", [f["rule"] for f in neg_findings if f["file"] == "go_hmac.go"])
 
     def test_traefik_tlsoption_curve_preferences_and_helm_tpl(self):
         pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-groups", "pos"), [])

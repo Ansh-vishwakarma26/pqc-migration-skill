@@ -44,7 +44,7 @@ PRIMITIVE_MAP = {
     "ecc-keygen": ("algorithm", "signature"),
     "dsa-keygen": ("algorithm", "signature"),
     "jwt-sig": ("algorithm", "signature"),
-    "rsa-sign": ("algorithm", "signature"),
+    "asymmetric-sign": ("algorithm", "signature"),
     "codesign": ("algorithm", "signature"),
     "key-files": ("related-crypto-material", "other"),
     "crypto-libs": ("related-crypto-material", "other"),
@@ -239,7 +239,7 @@ def _asset_primitive_and_name(finding):
     return asset_type, primitive, name
 
 
-def build_cbom(findings, repo_root, files_scanned):
+def build_cbom(findings, repo_root, files_scanned, skill_version="0.1.0-beta.6-dev"):
     """Build a deterministic CycloneDX 1.6 CBOM dictionary."""
     components = []
     dependencies = []
@@ -306,6 +306,7 @@ def build_cbom(findings, repo_root, files_scanned):
                 "components": [{
                     "type": "application",
                     "name": "pqc-migration-scan",
+                    "version": skill_version,
                 }],
             },
             "properties": [
