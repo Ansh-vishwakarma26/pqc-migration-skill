@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- `scan_repo.py` & `action.yml`: add `--write-baseline` / `--baseline` ratchet mode (SHA-256 fingerprints of redacted snippets) and `--diff <base>` PR-only scanning with validated git refs (`shell=False`), and expose `baseline` and `diff` inputs in `action.yml`.
 - `check_tls.py`: parse full certificate chain (`cert_chain` for leaf + intermediates) and add `--origin` to compare edge vs. origin TLS capabilities with shared SSRF/DNS-rebinding validation.
 - `tools/check_report.py` & `action.yml`: add 7-block report format validator (with good/bad fixtures) and reusable composite GitHub Action (`action.yml`) supporting SARIF upload.
 - `graph.py` / `scan_repo.py`: add `--graph` (`--graph-format json|mermaid`) cryptographic dependency graph builder and contextual risk scoring (`exposure`, `urgency`, `bucket`, `risk_score`).
