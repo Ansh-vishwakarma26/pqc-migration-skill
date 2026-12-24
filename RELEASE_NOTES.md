@@ -1,15 +1,17 @@
-# pqc-migration v0.1.0-beta.5 (Pre-release)
+# pqc-migration v0.1.0-beta.6 (Pre-release)
 
-## What's New Since v0.1.0-beta.4
-- **Security & TLS probing**:
-  - `check_tls.py`: resolved-IP SSRF/DNS-rebinding guard (`socket.getaddrinfo`) + IP pinning in `openssl s_client`, full `cert_chain` parsing, `--origin` edge-vs-origin comparison, extra hybrid PQ group probes, and P-256 CA cert warnings.
-- **Inventory, AST, graph & CI integrations**:
-  - `scan_repo.py`: `--sarif` (SARIF 2.1.0 for GitHub Code Scanning), `--cbom` (`cbom.py`, CycloneDX 1.6 + lockfile dependency-version extraction), `--graph` (`graph.py`, dependency graph + contextual risk scoring), and `--write-baseline` / `--baseline` / `--diff <base>` PR ratchet mode.
-  - `ast_python.py`: stdlib Python `ast` analyzer for aliased imports/calls, docstring suppression, and import edges.
-  - `tools/check_report.py` & `action.yml`: 7-block report format validator and reusable composite GitHub Action.
-- **Rules & documentation**:
-  - Go `crypto/x509` signature constants (`#198`), Traefik/Helm `curvePreferences` (`#14`), `e2e/` and `__fixtures__/` test path classification (`#260`), 2025–2026 PQ tokens + updated NIST IR 8547 / HQC / `cryptography` 51.0 reference metadata.
-  - Live-tested across 4 agents: **Antigravity**, **Codex CLI (`$pqc-migration`)**, **GitHub Copilot (VS Code project path)**, and **Claude Code**.
+## What's New Since v0.1.0-beta.5
+- **Performance & precision (`scan_repo.py`)**:
+  - Zero-backtracking keyword prefilter (`_RULE_KEYWORDS`) + per-file rule hoisting cuts 6-repo scan time (`5,186` files) from `383.5s` to `~16.7s` single-pass (all 4 artifacts).
+  - Eliminated Go/Rust TLS false positives (`cert-manager`, `oauth2-proxy`, `supertokens-node`, `full-stack-fastapi-template` all at `0 HIGH`; `caddy` down to `1` cross-file `defaultCurves` ref; `rustls` `46 -> 28`).
+  - Fixed Go `token :=` redaction corruption, `key-files` double-slice redaction, structured `package.json`/`Cargo.toml` parsing, and `.t` test classification (`#292`).
+- **CBOM, graph, recall & multi-output (`cbom.py`, `graph.py`, `ast_python.py`, `scan_repo.py`)**:
+  - Added `yarn.lock`, `pnpm-lock.yaml`, `Pipfile.lock`, and `Gemfile.lock` parsers (`#306`), CycloneDX 1.6 schema compliance (`0` invalid `algorithmProperties`), `ML-DSA` signature primitive split, anchored `PQC_READY_PKGS`, `go.sum` and `purl` dedup, and symlink `commonpath` guards (`#293`).
+  - Added simultaneous `--json-out`, `--cbom-out`, `--graph-out`, `--sarif-out`, capped `skipped_files`, and `skill_version` (`0.1.0-beta.6`) metadata (`#295`, `#296`).
+  - Added recall for `aws_lc_rs`, `ring`, `pki.Generate*`, `jose`, numeric WebAuthn COSE IDs, `backup-upload` (including cloud SDKs), and Python `Ed25519`/`Ed448`/`X25519`/`X448` `PrivateKey.generate()`.
+- **Security & tooling**:
+  - Eliminated shell injection in `action.yml` and blocked CGNAT (`100.64.0.0/10`) in `check_tls.py` (`#303`).
+  - Slimmed `SKILL.md` by extracting `references/report-template.md` (`#287`), added `tools/check_report.py --full` (`#285`), exposure-aware triage & DR rules (`#284`), and `tests/test_frontmatter.py` (`#306`).
 
 **Ships as beta.** Under the 5-point stability rule against rules-only `C` (`n=3` on `pomerium` @ `f0dd3f22` and `traefik-helm` @ `49257540`, blind, interleaved, `gemini-4-hydrogen-medium`, `0` runs `"not run"`), `V1-chat` (the default summary users see in chat) scored **`25/33` (`75.8%`, both Eval 1 and Eval 2) vs `C` `27/33` (`81.8%`, both evaluators)** on in-scope recall (**`-6.1` percentage points**; All-GT `40/48` [`83.3%`] vs `C` `42/48` [`87.5%`], `-4.2` pts). `V1-file` (`pqc-report-full.md`) scored **`26–27/33`** (`78.8–81.8%`) in-scope and **`41–42/48`** (`85.4–87.5%`) All-GT. Because `V1-chat` trails `C` by more than 5 points in-scope, `pqc-migration` remains beta.
 
@@ -20,17 +22,16 @@
 - **Portable skill + agent-specific manual commands (`pqc-migration/SKILL.md`, `pqc-migration/commands/`, `pqc-migration/scripts/install_commands.py`)**: `SKILL.md` uses pure Agent Skills spec frontmatter (auto-trigger + `/pqc-migration`); `commands/claude/*.md` (`disable-model-invocation: true`, `argument-hint`) and `agents/openai.yaml` (`allow_implicit_invocation: false`) preserve manual-only invocation.
 
 ## Release Assets
-- **Claude Code / CLI agents** (`pqc-migration.skill`, `45` files, includes `commands/`, `agents/openai.yaml`, `references/agent-setup.md`, and `references/lang/*.md`):
-  - SHA-256: `58485df1f7563f5ad2c3bd4a8179f4008f0136dbd14764e7bbfe4da03fc7beb1`
-- **Claude.ai web/desktop upload** (`pqc-migration-claude-ai.skill`, `17` files, frontmatter limited to `name`, `description`, `compatibility`, includes `references/lang/*.md`):
-  - SHA-256: `760632c8dfdfb3189666a46d0d496d9006c2d07ae681495eb68d92b1559c5711`
+- **Claude Code / CLI agents** (`pqc-migration.skill`, `46` files, includes `commands/`, `agents/openai.yaml`, `references/agent-setup.md`, and `references/lang/*.md`):
+  - SHA-256: `8d284cffa3d392234452ba038c82c735ec7f642c0b191b652d119102d43683b6`
+- **Claude.ai web/desktop upload** (`pqc-migration-claude-ai.skill`, `18` files, frontmatter limited to `name`, `description`, `compatibility`, includes `references/lang/*.md`):
+  - SHA-256: `71fec411471ccc264c587b516dd908e1a5ec1292ec931c13cbe6d8b6bbaf25af`
 
 ## Contributors
-Thank you to everyone who contributed to `v0.1.0-beta.5` and earlier beta releases:
+Thank you to everyone who contributed to `v0.1.0-beta.6` and earlier beta releases:
 - `@sujalmallick`
-- `@ZweeTy23` (`#262`)
-- `@whqxc` (`#260`)
-- Earlier beta contributors: `@jay23606`, `@hasan2733`, `@Yashas2004`, `@12Moonlight`, `@200msEthan`, `@Beehtrix`, `@Brilliancoder`, `@Yurii201811`, `@amirplop`, `@bhumika-231206`, `@bugs0000`, `@kanalia7355`, `@longmao623`, `@kartikbhai23`, `@mangeshraut712`, `@lb1192176991-lab`, `@chenxiaokeng666-prog`, `@muthuganesha567-png`, `@etolip`, `@mehmetalikaner`, `@niyati2912`, `@KiranSinha872`, `@kruthikh`, `@ChidanandB16`, `@DevByPurva`, `@Shiroe-95`
+- `@rajumuke-dev` (`#292`)
+- Earlier beta contributors: `@ZweeTy23`, `@whqxc`, `@jay23606`, `@hasan2733`, `@Yashas2004`, `@12Moonlight`, `@200msEthan`, `@Beehtrix`, `@Brilliancoder`, `@Yurii201811`, `@amirplop`, `@bhumika-231206`, `@bugs0000`, `@kanalia7355`, `@longmao623`, `@kartikbhai23`, `@mangeshraut712`, `@lb1192176991-lab`, `@chenxiaokeng666-prog`, `@muthuganesha567-png`, `@etolip`, `@mehmetalikaner`, `@niyati2912`, `@KiranSinha872`, `@kruthikh`, `@ChidanandB16`, `@DevByPurva`, `@Shiroe-95`
 
 ## Install Paths per Agent
 
