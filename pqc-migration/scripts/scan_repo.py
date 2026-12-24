@@ -16,9 +16,11 @@ Severity reflects "harvest now, decrypt later" (HNDL) risk:
 """
 import argparse
 import fnmatch
+import hashlib
 import json
 import os
 import re
+import subprocess  # allowlist: runs local git diff for --diff PR-only scanning
 import sys
 from collections import defaultdict
 
@@ -34,6 +36,8 @@ SKIP_FILES = {
 }
 MAX_BYTES = 1_000_000
 MAX_LINE_LEN = 2000
+MAX_BASELINE_BYTES = 5_000_000
+_VALID_GIT_REF_RE = re.compile(r"^[A-Za-z0-9._/@^~:-]+$")
 SEV_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2, "INFO": 3}
 
 MANIFESTS = ["package.json", "requirements*.txt", "pyproject.toml", "Pipfile",
@@ -316,7 +320,7 @@ def _record_skip(skipped, reason):
         skipped[reason] = skipped.get(reason, 0) + 1
 
 
-def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=None, skipped=None):
+def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=None, skipped=None, only_files=None):
     excludes = [_strip_dot_slash(g) for g in excludes]
     gi_by_dir = {"": load_gitignore(root, "")}
     pqcignore_rules = pqcignore_rules or []
@@ -363,6 +367,8 @@ def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=No
                 continue
             rel = os.path.relpath(path, root)
             rel_posix = rel.replace("\\", "/")
+            if only_files is not None and rel_posix not in only_files:
+                continue
             if is_gitignored(rel_posix, fn, False, active_gi):
                 continue
             matched = match_pqcignore(rel_posix, fn, pqcignore_rules)
@@ -386,12 +392,12 @@ def iter_files(root, excludes, self_dir, pqcignore_rules=None, pqcignore_hits=No
             yield path, rel, fn
 
 
-def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_skips=None, skipped=None):
+def scan(root, excludes, pqcignore_rules=None, pqcignore_hits=None, long_line_skips=None, skipped=None, only_files=None):
     self_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     # Dedupe by (rule, file): keep first hit and track occurrence count
     deduped = {}
     files_scanned = 0
-    for path, rel, fn in iter_files(root, excludes, self_dir, pqcignore_rules, pqcignore_hits, skipped):
+    for path, rel, fn in iter_files(root, excludes, self_dir, pqcignore_rules, pqcignore_hits, skipped, only_files):
         try:
             with open(path, "rb") as f:
                 head = f.read(2048)
@@ -716,6 +722,88 @@ def render_sarif(findings):
     return json.dumps(sarif, indent=2)
 
 
+def finding_fingerprint(finding):
+    """Stable SHA-256 fingerprint for baseline matching using redacted snippet."""
+    snippet = " ".join(str(finding.get("snippet", "")).split())
+    payload = f"{finding.get('rule', '')}\0{finding.get('file', '')}\0{snippet}"
+    return hashlib.sha256(payload.encode("utf-8", errors="replace")).hexdigest()
+
+
+def write_baseline(path, findings):
+    """Write deterministic baseline JSON containing sorted finding fingerprints."""
+    fps = sorted({finding_fingerprint(f) for f in findings})
+    data = {"baseline_version": 1, "fingerprints": fps}
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(data, fh, indent=2)
+        fh.write("\n")
+
+
+def load_baseline(path):
+    """Load baseline JSON and return (set_of_fingerprints, error_message)."""
+    if not os.path.isfile(path):
+        return set(), f"baseline file not found: {path}"
+    try:
+        if os.path.getsize(path) > MAX_BASELINE_BYTES:
+            return set(), f"baseline file exceeds {MAX_BASELINE_BYTES} bytes: {path}"
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return set(), f"failed to read baseline file {path}: {exc}"
+    if not isinstance(data, dict) or data.get("baseline_version") != 1:
+        return set(), f"invalid baseline format (expected baseline_version: 1): {path}"
+    fps = data.get("fingerprints")
+    if not isinstance(fps, list) or not all(isinstance(x, str) for x in fps):
+        return set(), f"invalid baseline format (fingerprints must be a list of strings): {path}"
+    return set(fps), None
+
+
+def validate_git_ref(ref):
+    """Validate a git ref string before passing it to git diff."""
+    raw = ref.strip()
+    if not raw or raw != ref:
+        raise ValueError(f"invalid git ref {ref!r}")
+    if raw.startswith("-") or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in raw) or not _VALID_GIT_REF_RE.match(raw):
+        raise ValueError(f"invalid git ref {ref!r}")
+    return raw
+
+
+def git_changed_files(root, base_ref):
+    """Return (set_of_rel_posix_paths, error_message) changed since base_ref...HEAD."""
+    try:
+        ref = validate_git_ref(base_ref)
+    except ValueError as exc:
+        return None, str(exc)
+    cmd = ["git", "-C", root, "diff", "--name-only", "-z", f"{ref}...HEAD", "--"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, timeout=30)  # allowlist: runs local git diff with shell=False and validated ref
+    except subprocess.TimeoutExpired:  # allowlist: handles git diff timeout
+        return None, "git diff timed out"
+    except FileNotFoundError:
+        return None, "git CLI not found"
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        return None, f"git diff failed (exit {proc.returncode}): {err or 'unknown error'}"
+    root_real = os.path.realpath(root)
+    changed = set()
+    for entry in proc.stdout.split(b"\x00"):
+        if not entry:
+            continue
+        rel = entry.decode("utf-8", errors="replace").replace("\\", "/")
+        if rel.startswith("/") or ".." in rel.split("/"):
+            continue
+        full = os.path.realpath(os.path.join(root, rel))
+        try:
+            if os.path.commonpath([root_real, full]) != root_real:
+                continue
+        except ValueError:
+            continue
+        changed.add(rel)
+    return changed, None
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):
         try:  # Windows consoles default to a legacy codepage
@@ -738,12 +826,17 @@ def main():
     ap.add_argument("--ignore-file", help="path to .pqcignore file (default: <repo>/.pqcignore)")
     ap.add_argument("--fail-on", type=str.upper, choices=["HIGH", "MEDIUM", "LOW"],
                     help="exit 1 if any finding at or above this severity (for CI)")
+    ap.add_argument("--baseline", help="path to baseline JSON; suppress matching existing findings")
+    ap.add_argument("--write-baseline", help="write current findings to a baseline JSON file")
+    ap.add_argument("--diff", dest="diff_base", help="scan only files changed since <git_ref>...HEAD")
     args = ap.parse_args()
 
     if args.max_per_rule is not None and args.max_per_rule <= 0:
         ap.error("--max-per-rule must be >= 1")
     if args.max_per_rule is not None and not args.full:
         ap.error("--max-per-rule requires --full")
+    if args.baseline and args.write_baseline:
+        ap.error("--baseline and --write-baseline cannot be used together")
 
     root = os.path.abspath(args.repo)
     if not os.path.isdir(root):
@@ -756,11 +849,34 @@ def main():
             print(f"error: .pqcignore: {err}", file=sys.stderr)
         return 2
 
+    baseline_fps = None
+    if args.baseline:
+        baseline_fps, baseline_err = load_baseline(args.baseline)
+        if baseline_err:
+            print(f"error: {baseline_err}", file=sys.stderr)
+            return 2
+
+    only_files = None
+    if args.diff_base:
+        only_files, diff_err = git_changed_files(root, args.diff_base)
+        if diff_err:
+            print(f"error: --diff: {diff_err}", file=sys.stderr)
+            return 2
+
     pqcignore_hits = []
     long_line_skips = []
     skipped_counts = {}
-    findings, n = scan(root, args.exclude, pqcignore_rules, pqcignore_hits, long_line_skips, skipped_counts)
+    findings, n = scan(root, args.exclude, pqcignore_rules, pqcignore_hits, long_line_skips, skipped_counts, only_files)
     findings.sort(key=lambda f: (SEV_ORDER[f["severity"]], f["rule"], f["file"], f["line"]))
+
+    if args.write_baseline:
+        try:
+            write_baseline(args.write_baseline, findings)
+        except OSError as exc:
+            print(f"error: failed to write baseline: {exc}", file=sys.stderr)
+            return 2
+    if baseline_fps is not None:
+        findings = [f for f in findings if finding_fingerprint(f) not in baseline_fps]
 
     if args.json:
         payload = {"schema_version": 1, "files_scanned": n, "findings": findings}
