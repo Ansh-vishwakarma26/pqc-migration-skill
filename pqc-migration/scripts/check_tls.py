@@ -213,6 +213,7 @@ def _is_non_public_addr(addr):
         or addr.is_reserved
         or addr.is_unspecified
         or addr.is_multicast
+        or not addr.is_global
     )
 
 
