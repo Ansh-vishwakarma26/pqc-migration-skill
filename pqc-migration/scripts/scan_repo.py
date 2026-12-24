@@ -121,6 +121,11 @@ RULES = [
      r"(?i)(?<![\w.-])[\"']?(?:[\w./-]{0,64}(?:crypto|jwt|jose|jwk|pgp|gpg|ssl|tls|\brsa|ecdsa|x509)[\w./-]{0,64}|jsonwebtoken|node-forge|ring|p256|p384|k256|elliptic|tweetnacl|ed25519-dalek)[\"']?\s*(?:[:=<>~^\"']|\sv\d)",
      "Crypto library dependency. Check whether the pinned version has ML-KEM/ML-DSA support.", MANIFESTS),
 
+    # ---- Outbound backups / uploads (lead for manual review) ----
+    ("backup-upload", "backup", "INFO",
+     r"\b(?:pg_dump|mysqldump|mongodump|azcopy|aws\s+s3\s+(?:cp|sync)|az\s+storage\s+blob\s+upload|gsutil\s+(?:cp|rsync)|rclone\s+(?:copy|sync)|restic\s+backup|borg\s+create)\b",
+     "Outbound backup or storage upload. Confirm encryption before upload, off-VM key backup/restore, failure alerting, and data retention.", None),
+
     # ---- PQC already present (good news) ----
     ("pqc-present", "pqc-present", "INFO",
      r"(ML-?KEM|MLKEM|Kyber|ML-?DSA|Dilithium|SLH-?DSA|SPHINCS|X25519MLKEM768|SecP256r1MLKEM768|SecP384r1MLKEM1024|mlkem768x25519|ssh-mldsa44-ed25519|liboqs|oqs-provider|crypto/mlkem|crypto/mldsa|crypto/hpke|pqcrypto|\bHQC\b)",

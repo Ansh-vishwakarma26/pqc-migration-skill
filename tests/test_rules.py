@@ -249,6 +249,16 @@ class TestRules(unittest.TestCase):
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "pqc-present", "neg"), [])
         self.assertNotIn("pqc-present", [f["rule"] for f in neg_findings])
 
+    def test_backup_upload_rule_is_info_lead(self):
+        pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "backup-upload", "pos"), [])
+        hit = next(f for f in pos_findings if f["rule"] == "backup-upload" and f["file"] == "backup.sh")
+        self.assertEqual(hit["severity"], "INFO")
+        self.assertEqual(hit["category"], "backup")
+        self.assertEqual(hit["lines"], [2, 3, 4])
+
+        neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "backup-upload", "neg"), [])
+        self.assertNotIn("backup-upload", [f["rule"] for f in neg_findings])
+
 
 if __name__ == "__main__":
     unittest.main()
