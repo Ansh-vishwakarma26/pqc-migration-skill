@@ -63,5 +63,47 @@ class TestCheckReport(unittest.TestCase):
                 self.assertNotIn("unsafe non-idempotent key-gen", joined)
 
 
+    def test_redacted_private_key_header_allowed_but_unredacted_rejected(self):
+        allowed = (
+            '"-----BEGIN PRIVATE KEY----- [REDACTED] -----END PRIVATE KEY-----"',
+            '"-----BEGIN RSA PRIVATE KEY----- [content hidden] -----END RSA PRIVATE KEY-----"',
+        )
+        for line in allowed:
+            with self.subTest(line=line):
+                joined = "\n".join(check_report.validate_full_report(line))
+                self.assertNotIn("private key header", joined)
+
+        unredacted = (
+            '"-----BEGIN PRIVATE KEY----- MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcw"',
+            '"-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjE="',
+        )
+        for line in unredacted:
+            with self.subTest(line=line):
+                joined = "\n".join(check_report.validate_full_report(line))
+                self.assertIn("private key header", joined)
+
+    def test_negated_quantum_safe_allowed_but_affirmative_rejected(self):
+        allowed = (
+            'Classical certificates remain vulnerable, so this repository is not "quantum-safe" as a whole.',
+            "This app is not quantum-safe today.",
+            "RSA cannot be called quantum-safe.",
+            "These keys isn't quantum-safe.",
+        )
+        for line in allowed:
+            with self.subTest(line=line):
+                joined = "\n".join(check_report.validate_full_report(line))
+                self.assertNotIn("banned phrase", joined)
+
+        rejected = (
+            "This repository is quantum-safe.",
+            'Our TLS is not "quantum-safe" yet, though our API is quantum-safe.',
+            "AES-256 is quantum-proof.",
+        )
+        for line in rejected:
+            with self.subTest(line=line):
+                joined = "\n".join(check_report.validate_full_report(line))
+                self.assertIn("banned phrase", joined)
+
+
 if __name__ == "__main__":
     unittest.main()
