@@ -393,9 +393,13 @@ def stage_unittest(update_golden=False):
     ran_m = re.search(r"Ran (\d+) tests? in ([\d.]+s)", combined)
     detail = ran_m.group(0) if ran_m else "unittest completed"
     if proc.returncode != 0:
+        err_lines = combined.splitlines()
         first_err = next(
-            (ln for ln in combined.splitlines() if ln.startswith(("FAIL:", "ERROR:"))),
-            combined.strip().splitlines()[-1] if combined.strip() else "unittest failed",
+            (ln for ln in err_lines if re.match(r"^(?:FAIL|ERROR): \S+ \(.+\)$", ln)),
+            next(
+                (ln for ln in err_lines if ln.startswith(("FAIL:", "ERROR:"))),
+                combined.strip().splitlines()[-1] if combined.strip() else "unittest failed",
+            ),
         )
         return False, f"{detail} — {first_err}", []
     return True, detail, []
