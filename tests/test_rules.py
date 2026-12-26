@@ -299,6 +299,37 @@ class TestRules(unittest.TestCase):
         neg_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "backup-upload", "neg"), [])
         self.assertNotIn("backup-upload", [f["rule"] for f in neg_findings])
 
+    def test_ios_and_rn_rules_and_tls_pinning(self):
+        import tempfile
+        for rid, fname in (
+            ("kex-ecdh", "KeyAgree.swift"),
+            ("rsa-encrypt", "SecKeyEnc.swift"),
+            ("ecc-keygen", "KeyGen.swift"),
+            ("pqc-present", "PostQuantum.swift"),
+        ):
+            pos_findings, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, rid, "pos"), [])
+            self.assertTrue(
+                any(f["rule"] == rid and f["file"] == fname for f in pos_findings),
+                f"{fname} did not trigger {rid}; got {pos_findings}",
+            )
+
+        pin_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-pinning", "pos"), [])
+        by_file = {f["file"]: f for f in pin_pos if f["rule"] == "tls-pinning"}
+        self.assertEqual(by_file["api.ts"]["severity"], "INFO")
+        self.assertEqual(by_file["AppDelegate.swift"]["severity"], "INFO")
+        pin_neg, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-pinning", "neg"), [])
+        self.assertNotIn("tls-pinning", [f["rule"] for f in pin_neg])
+
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "package.json"), "w", encoding="utf-8") as fh:
+                fh.write('{\n  "dependencies": {\n    "react-native-keychain": "^9.0.0",\n    "expo-secure-store": "~14.0.0"\n  }\n}\n')
+            with open(os.path.join(td, "Podfile"), "w", encoding="utf-8") as fh:
+                fh.write("target 'App' do\n  pod 'TrustKit', '~> 3.0'\nend\n")
+            findings, _ = scan_repo.scan(td, [])
+            lib_files = {f["file"]: f["lines"] for f in findings if f["rule"] == "crypto-libs"}
+            self.assertEqual(lib_files["package.json"], [3, 4])
+            self.assertEqual(lib_files["Podfile"], [2])
+
 
 if __name__ == "__main__":
     unittest.main()
