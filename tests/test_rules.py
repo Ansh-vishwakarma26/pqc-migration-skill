@@ -330,6 +330,25 @@ class TestRules(unittest.TestCase):
             self.assertEqual(lib_files["package.json"], [3, 4])
             self.assertEqual(lib_files["Podfile"], [2])
 
+    def test_android_tls_and_pinning_rules(self):
+        pin_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-pinning", "pos"), [])
+        by_file = {f["file"]: f for f in pin_pos if f["rule"] == "tls-pinning"}
+        self.assertEqual(by_file["OkHttpPin.kt"]["severity"], "INFO")
+        self.assertEqual(by_file["network_security_config.xml"]["severity"], "INFO")
+        self.assertEqual(by_file["network_security_config.xml"]["lines"], [5])
+
+        proto_pos, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "pos"), [])
+        self.assertTrue(
+            any(f["rule"] == "tls-protocols" and f["file"] == "OkHttpLegacy.kt" and f["severity"] == "HIGH"
+                for f in proto_pos),
+            proto_pos,
+        )
+        proto_neg, _ = scan_repo.scan(os.path.join(FIXTURES_DIR, "tls-protocols", "neg"), [])
+        self.assertFalse(
+            any(f["rule"] == "tls-protocols" and f["file"] == "OkHttpModern.kt" for f in proto_neg),
+            proto_neg,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
