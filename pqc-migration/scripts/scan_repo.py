@@ -57,7 +57,8 @@ RULES = [
      r"(ssl_ecdh_curve|\bssl_dhparam\b|ssl_conf_command\s+Groups|SSLOpenSSLConfCmd\s+Groups|ecdhCurve|ecdh_curves|CurvePreferences|curvePreferences|supported_groups|^\s*curves\s+[A-Za-z0-9:_-]+|\bcurves\s+(?:X25519|P-256|P-384|P-521|prime256v1|secp\d+r\d|ffdhe\d+|X448)\b)",
      "TLS group/curve config. Make sure X25519MLKEM768 is listed first (needs TLS 1.3 + OpenSSL 3.5+/BoringSSL/Go 1.24+).", None),
     ("tls-protocols", "key-exchange", "HIGH",
-     r"(ssl_protocols[^;\n]*|(min_?version|MinVersion|tls_minimum_protocol_version|minProtocolVersion|ssl-min-ver)[^\n]*TLS[^\n]*|MaxVersion\s*[:=]\s*[^\n]*(?:VersionTLS1[012]\b|TLSv?1[._][012]\b|Tls1[012]\b|TLS1_[012]\b)|ssl_min_version[^\n]*|nginx\.ingress\.kubernetes\.io/ssl-protocols[^\n]*|protocols\s+tls1\.[012]\b|TLSv1\.[012]\b|TLSv1_[012]\b|TLSv1\.2\b|TLS1_(?:[12]_)?VERSION\b|\bSslProtocols\.Tls1[012]?\b|\brustls::version::TLS1[012]\b)",
+     r"(ssl_protocols[^;\n]*|(min_?version|MinVersion|tls_minimum_protocol_version|minProtocolVersion|ssl-min-ver)[^\n]*TLS[^\n]*|MaxVersion\s*[:=]\s*[^\n]*(?:VersionTLS1[012]\b|TLSv?1[._][012]\b|Tls1[012]\b|TLS1_[012]\b)|ssl_min_version[^\n]*|nginx\.ingress\.kubernetes\.io/ssl-protocols[^\n]*|"
+     r"protocols\s+tls1\.[012]\b|TLSv1\.[012]\b|TLSv1_[012]\b|TLSv1\.2\b|TLS1_(?:[12]_)?VERSION\b|\bSslProtocols\.Tls1[012]?\b|\brustls::version::TLS1[012]\b|\bConnectionSpec\.COMPATIBLE_TLS\b)",
      "TLS version config without TLS 1.3. Hybrid PQ key exchange only works on TLS 1.3: enable it.", None),
 
     ("tls-policy", "key-exchange", "LOW",
@@ -124,7 +125,7 @@ RULES = [
 
     # ---- Mobile certificate pinning (2027 P-256 CA distrust review) ----
     ("tls-pinning", "key-exchange", "INFO",
-     r"(?:\b(?:TrustKit|sslPinning)\b|react-native-ssl-pinning)",
+     r"(?:\b(?:TrustKit|sslPinning|CertificatePinner)\b|react-native-ssl-pinning|<pin-set\b)",
      "Certificate/public-key pinning config. Review before Feb/Mar 2027 P-256 CA distrust so CA rotation does not break mobile clients.", None),
 
     # ---- Outbound backups / uploads (lead for manual review) ----
@@ -171,7 +172,8 @@ _RULE_KEYWORDS = {
                    "curvepreferences", "supported_groups", "curves"),
     "tls-protocols": ("ssl_protocols", "min_version", "minversion", "tls_minimum_protocol_version",
                       "minprotocolversion", "ssl-min-ver", "maxversion", "ssl_min_version",
-                      "protocols", "tlsv1", "tls1_", "sslprotocols", "rustls::version"),
+                      "protocols", "tlsv1", "tls1_", "sslprotocols", "rustls::version",
+                      "connectionspec"),
     "tls-policy": ("ssl_policy", "security_policy", "elbsecuritypolicy", "sslpolicy",
                    "minimum_protocol_version", "minimumprotocolversion", "minimum_tls_version",
                    "min_tls_version", "tlsminversion", "ssl-default-bind-options", "ssl-ciphers"),
@@ -205,7 +207,7 @@ _RULE_KEYWORDS = {
                     "x509", "jsonwebtoken", "node-forge", "ring", "p256", "p384", "k256",
                     "elliptic", "tweetnacl", "ed25519-dalek", "trustkit", "react-native-keychain",
                     "expo-secure-store"),
-    "tls-pinning": ("trustkit", "sslpinning", "react-native-ssl-pinning"),
+    "tls-pinning": ("trustkit", "sslpinning", "react-native-ssl-pinning", "certificatepinner", "<pin-set"),
     "backup-upload": ("pg_dump", "mysqldump", "mongodump", "azcopy", "aws", "az", "gsutil",
                       "rclone", "restic", "borg", "upload_file", "put_object",
                       "blobserviceclient", "minio", "@azure/storage-blob", "@google-cloud/storage"),
