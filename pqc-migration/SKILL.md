@@ -99,6 +99,7 @@ Load **only** the per-language reference file(s) for languages detected in the r
 - Java/JVM (`pom.xml`, `build.gradle*`, `*.java`, `*.kt`): `references/lang/java.md`
 - .NET (`*.csproj`, `*.cs`): `references/lang/dotnet.md`
 - Rust (`Cargo.toml`, `*.rs`): `references/lang/rust.md`
+- Mobile / React Native (`react-native`, `expo`, `Podfile`, `Package.swift`, `*.swift`, `*.kt`): `references/lang/mobile.md`
 - Other / Infra (C/C++, PHP, Ruby, Helm, K8s, Terraform, NGINX): `references/lang/other.md`
 
 ### 4. Deliver the plan
