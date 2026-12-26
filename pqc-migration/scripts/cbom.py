@@ -34,6 +34,7 @@ PRIMITIVE_MAP = {
     "tls-groups": ("protocol", "other"),
     "tls-protocols": ("protocol", "other"),
     "tls-policy": ("protocol", "other"),
+    "tls-pinning": ("protocol", "other"),
     "old-runtime": ("related-crypto-material", "other"),
     "rsa-encrypt": ("algorithm", "pke"),
     "pgp-encrypt": ("algorithm", "pke"),
