@@ -36,7 +36,7 @@ MAX_BYTES = 1_000_000
 MAX_LINE_LEN = 2000
 MAX_BASELINE_BYTES = 5_000_000
 MAX_SKIPPED_FILES_PER_REASON = 50
-SKILL_VERSION = "0.1.0-beta.6"
+SKILL_VERSION = "1.0.0"
 _VALID_GIT_REF_RE = re.compile(r"^[A-Za-z0-9._/@^~:-]+$")
 SEV_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2, "INFO": 3}
 
@@ -110,7 +110,7 @@ RULES = [
      r"Crypto\.Signature\.(?:pkcs1_15|pss)\b|from\s+Crypto\.Signature\s+import\s+(?:[^\n#]*,\s*)?(?:pkcs1_15|pss)\b|ssh-rsa(?!\s+AAAA)|ecdsa-sha2(?!-\S+\s+AAAA)(?!\s+AAAA))",
      "Classical asymmetric signing/verification. Long-lived signatures (code, firmware, documents) are higher priority.", None),
     ("codesign", "signature", "MEDIUM",
-     r"(gpg\s+(?:--(?:sign|detach-sign|clearsign)|-s\b)|cosign\s+(?:sign|attest)\b|signtool|jarsigner|codesign\s|minisign|openssl\s+dgst\s+-sign)",
+     r"(gpg\s+(?:--(?:sign|detach-sign|clearsign)|-s\b)|cosign\s+(?:sign|attest)\b|witness\s+run\b[^\n]*--signer-|signtool|jarsigner|codesign\s|minisign|openssl\s+dgst\s+-sign)",
      "Code/artifact signing. Long-lived: plan ML-DSA / SLH-DSA (or hybrid) as tooling matures.", None),
 
     # ---- Key / cert material ----
@@ -201,7 +201,7 @@ _RULE_KEYWORDS = {
                  "rsa.sign", "rsa.verify", "ecdsa.", "x509.", "ed25519.",
                  "aws_lc_rs::signature", "ring::signature",
                  "crypto.signature", "ssh-rsa", "ecdsa-sha2"),
-    "codesign": ("gpg", "cosign", "signtool", "jarsigner", "codesign", "minisign", "openssl"),
+    "codesign": ("gpg", "cosign", "witness", "signtool", "jarsigner", "codesign", "minisign", "openssl"),
     "key-files": ("-----begin", "ssh-rsa aaaa", "ecdsa-sha2-nistp", "ssh-ed25519 aaaa"),
     "crypto-libs": ("crypto", "jwt", "jose", "jwk", "pgp", "gpg", "ssl", "tls", "rsa", "ecdsa",
                     "x509", "jsonwebtoken", "node-forge", "ring", "p256", "p384", "k256",

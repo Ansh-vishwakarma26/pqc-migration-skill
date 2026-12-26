@@ -6,7 +6,7 @@ compatibility: Python 3.8+ (stdlib only); openssl 3.5+ CLI needed only for live 
 
 # Post-quantum migration (RSA/ECC to PQC)
 
-> Version: `0.1.0-beta.6`
+> Version: `1.0.0`
 
 Goal: find every place a repo or deployment relies on quantum-vulnerable public-key crypto,
 rank them by real risk, and give the user a concrete, ordered plan with exact changes.
@@ -105,10 +105,10 @@ Load **only** the per-language reference file(s) for languages detected in the r
 ### 4. Deliver the plan
 Load `references/report-template.md` and write the full findings inventory + action-plan table to `pqc-report-full.md` (the **single allowed file write**: state the exact path, prefer writing outside the repo working tree, or ask first and suggest `.gitignore`). When running inside this repo, validate it with `python tools/check_report.py --full pqc-report-full.md`.
 
-In chat, keep the report ~25 lines using these 7 blocks in order (skip only if empty):
+In chat, keep the report ~25 lines using these 7 blocks in order (skip only if empty). Do not drop any distinct confirmed category from `pqc-report-full.md`; group related files onto one line instead:
 1. `VERDICT:` one sentence summary.
 2. `DO NOW` (max 5 lines): `- <file:line> | <current> -> <replacement + version> | <action>` (group related files on one line instead of dropping urgent categories).
-3. `PLAN LATER`: one line each (`- <file:line> | <current> -> <replacement> | <when/why>`).
+3. `PLAN LATER`: one line each (`- <file:line> | <current> -> <replacement> | <when/why>`) — include signing/cosigning keys (e.g., `cosign`, `witness`) found in Helm values or CI workflows.
 4. `KEEP FLEXIBLE`: one line each (make swappable; don't change yet).
 5. `SKIPPED:` one line count and reason.
 6. `VERIFY`: 1–3 exact commands to confirm the fix.

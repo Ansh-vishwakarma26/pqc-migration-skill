@@ -108,7 +108,7 @@ def _collect_python_edges(repo_root, findings, skip_dirs):
     return edges
 
 
-def build_graph(findings, repo_root, files_scanned, skill_version="0.1.0-beta.6"):
+def build_graph(findings, repo_root, files_scanned, skill_version="1.0.0"):
     """Build deterministic cryptographic dependency graph and contextual risk summary."""
     import cbom
 
