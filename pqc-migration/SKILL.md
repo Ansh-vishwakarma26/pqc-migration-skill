@@ -31,9 +31,10 @@ Symmetric crypto (AES-256, SHA-2/3) is fine; don't flag it. AES-128 is not broke
 
 ### 1. Inventory
 Script paths are relative to this skill's folder (use the absolute path if you're
-elsewhere). Use `python` on Windows, `python3` elsewhere. On a new machine, first run
-`python scripts/selftest.py` and confirm it prints "All self-tests passed." If it doesn't,
-tell the user the scanner is unreliable here. Setup help for other agents is in
+elsewhere). Use `python` on Windows, `python3` elsewhere. Run `python scripts/selftest.py` once on a new machine or after upgrading the skill and
+confirm it prints "All self-tests passed." (skip it if this version is already verified in
+the current environment). If it fails, tell the user the scanner is unreliable here. Batch
+reads of needed `references/` files in a single turn. Setup help for other agents is in
 `references/agent-setup.md`.
 
 Route `$ARGUMENTS` when invoked as a slash command:
