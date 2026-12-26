@@ -71,6 +71,12 @@ All need TLS 1.3 enabled.
   test.
 - **Crypto agility**: put algorithm names in config, not scattered through code, so the
   next swap is a config change.
+- **Backups & key handling**:
+  - Create symmetric backup keys idempotently so re-running never overwrites a key needed to decrypt old backups:
+    `sudo sh -c 'umask 077; [ -e /path/to/backup.key ] || openssl rand -base64 32 > /path/to/backup.key'`
+  - Document off-VM key backup and the VM-rebuild restore step (a rebuilt VM cannot decrypt existing backups without the key).
+  - Add failure alerting to scheduled backup jobs so a missing key fails loudly instead of silently.
+  - Check outbound path exposure before escalating priority: same-region cloud internal transfers are lower interception risk than public-internet traffic.
 
 ## 5. Verification
 

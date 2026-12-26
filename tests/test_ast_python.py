@@ -30,6 +30,20 @@ class TestAstPython(unittest.TestCase):
         self.assertEqual(hit_rules, {"rsa-keygen", "ecc-keygen", "tls-protocols"})
         self.assertTrue(any(e[0].endswith(".rsa") and e[1] == "generate_private_key" for e in edges))
 
+    def test_call_and_attribute_visits_emit_one_edge_per_call(self):
+        src = (
+            "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+            "k = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
+        )
+        ok, _, hits, edges = ast_python.analyze_python(src)
+        self.assertTrue(ok)
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(len(edges), 1)
+        self.assertEqual(
+            edges[0],
+            ("cryptography.hazmat.primitives.asymmetric.rsa", "generate_private_key", "rsa-keygen", 2),
+        )
+
     def test_skips_docstring_false_positives_and_falls_back_on_syntax_error(self):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "docs_only.py"), "w", encoding="utf-8") as fh:
@@ -61,6 +75,22 @@ class TestAstPython(unittest.TestCase):
             self.assertNotIn("docs_only.py", by_file)
             self.assertIn("rsa-keygen", by_file.get("aliased.py", set()))
             self.assertIn("rsa-keygen", by_file.get("legacy_py2.py", set()))
+
+    def test_detects_ed25519_private_key_generate_and_redact_safety(self):
+        src = (
+            "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey\n"
+            "k = Ed25519PrivateKey.generate()\n"
+        )
+        ok, _, hits, _ = ast_python.analyze_python(src)
+        self.assertTrue(ok)
+        self.assertIn("ecc-keygen", {rid for rid, _, _ in hits})
+
+        if SCRIPTS_DIR not in sys.path:
+            sys.path.insert(0, SCRIPTS_DIR)
+        import scan_repo
+        go_line = 'token := jwt.NewWithClaims(jwt.GetSigningMethod("RS256"), claims)'
+        self.assertEqual(scan_repo.redact_secrets(go_line), go_line)
+        self.assertIn("[REDACTED]", scan_repo.redact_secrets('API_TOKEN = "supersecret123"'))
 
 
 if __name__ == "__main__":

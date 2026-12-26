@@ -21,24 +21,43 @@ inputs:
     description: "Optional git ref to scan only files changed since <ref>...HEAD"
     required: false
     default: ""
+  ignore-file:
+    description: "Optional trusted .pqcignore path (recommended for untrusted PRs)"
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
     - name: Run pqc-migration scan
       shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_DIFF: ${{ inputs.diff }}
+        INPUT_IGNORE_FILE: ${{ inputs.ignore-file }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
-        ARGS=("${{ inputs.path }}")
-        if [ -n "${{ inputs.fail-on }}" ]; then
-          ARGS+=(--fail-on "${{ inputs.fail-on }}")
+        PY_BIN="$(command -v python3 || command -v python)"
+        if [ -z "$PY_BIN" ]; then
+          echo "error: python3 or python not found on PATH" >&2
+          exit 2
         fi
-        if [ -n "${{ inputs.baseline }}" ]; then
-          ARGS+=(--baseline "${{ inputs.baseline }}")
+        ARGS=()
+        if [ -n "$INPUT_FAIL_ON" ]; then
+          ARGS+=(--fail-on "$INPUT_FAIL_ON")
         fi
-        if [ -n "${{ inputs.diff }}" ]; then
-          ARGS+=(--diff "${{ inputs.diff }}")
+        if [ -n "$INPUT_BASELINE" ]; then
+          ARGS+=(--baseline "$INPUT_BASELINE")
         fi
-        if [ -n "${{ inputs.sarif-file }}" ]; then
-          python "${{ github.action_path }}/pqc-migration/scripts/scan_repo.py" "${ARGS[@]}" --sarif > "${{ inputs.sarif-file }}"
-        else
-          python "${{ github.action_path }}/pqc-migration/scripts/scan_repo.py" "${ARGS[@]}"
+        if [ -n "$INPUT_DIFF" ]; then
+          ARGS+=(--diff "$INPUT_DIFF")
         fi
+        if [ -n "$INPUT_IGNORE_FILE" ]; then
+          ARGS+=(--ignore-file "$INPUT_IGNORE_FILE")
+        fi
+        if [ -n "$INPUT_SARIF_FILE" ]; then
+          ARGS+=(--sarif-out "$INPUT_SARIF_FILE")
+        fi
+        "$PY_BIN" "$ACTION_PATH/pqc-migration/scripts/scan_repo.py" "${ARGS[@]}" -- "$INPUT_PATH"

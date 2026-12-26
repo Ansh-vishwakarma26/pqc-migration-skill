@@ -24,7 +24,7 @@ STAGES = ["syntax", "lint", "safety", "docs", "frontmatter", "unittest", "selfte
 SKIP_WALK_DIRS = {".git", "__pycache__", ".venv", "venv", "clones", "fixtures"}
 
 SAFETY_RX = re.compile(
-    r"\b(subprocess|os\.system|eval|exec|socket|urllib|requests|base64|environ)\b"
+    r"\b(subprocess|os\.system|os\.popen|eval|exec|socket|urllib|requests|http\.client|ftplib|smtplib|ctypes|pickle|marshal|importlib|__import__|pty|base64|environ)\b"
 )
 BANNED_PHRASES = ["quantum-safe", "quantum-proof", "clearly better", "unhackable"]
 ZW_BIDI_RX = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
@@ -246,7 +246,7 @@ def stage_safety():
             if stripped.startswith("#"):
                 continue
             m = SAFETY_RX.search(ln)
-            if m and "# allowlist:" not in ln:
+            if m and not re.search(r"#\s*allowlist:\s*\S+", ln):
                 return False, f"{rel}:{i}: '{m.group(1)}' requires '# allowlist: <reason>'", []
     return True, f"{checked} script(s) verified", []
 
@@ -337,13 +337,25 @@ def stage_frontmatter():
     if len(parts) < 3 or parts[0].strip():
         return False, "pqc-migration/SKILL.md: missing YAML frontmatter", []
     fm = {}
+    in_metadata = False
     for ln in parts[1].splitlines():
         if not ln.strip() or ln.lstrip().startswith("#"):
             continue
+        if in_metadata and ln[0] in (" ", "\t"):
+            if ":" not in ln:
+                return False, f"pqc-migration/SKILL.md: invalid metadata line '{ln}'", []
+            continue
+        in_metadata = False
         if ":" not in ln:
             return False, f"pqc-migration/SKILL.md: invalid frontmatter line '{ln}'", []
         k, v = ln.split(":", 1)
-        fm[k.strip()] = v.strip().strip('"').strip("'")
+        key = k.strip()
+        val = v.strip().strip('"').strip("'")
+        if key == "metadata":
+            if val:
+                return False, "pqc-migration/SKILL.md: 'metadata' must be a YAML mapping, not a string", []
+            in_metadata = True
+        fm[key] = val
 
     allowed = {
         "name", "description", "argument-hint", "disable-model-invocation",
@@ -381,9 +393,13 @@ def stage_unittest(update_golden=False):
     ran_m = re.search(r"Ran (\d+) tests? in ([\d.]+s)", combined)
     detail = ran_m.group(0) if ran_m else "unittest completed"
     if proc.returncode != 0:
+        err_lines = combined.splitlines()
         first_err = next(
-            (ln for ln in combined.splitlines() if ln.startswith(("FAIL:", "ERROR:"))),
-            combined.strip().splitlines()[-1] if combined.strip() else "unittest failed",
+            (ln for ln in err_lines if re.match(r"^(?:FAIL|ERROR): \S+ \(.+\)$", ln)),
+            next(
+                (ln for ln in err_lines if ln.startswith(("FAIL:", "ERROR:"))),
+                combined.strip().splitlines()[-1] if combined.strip() else "unittest failed",
+            ),
         )
         return False, f"{detail} — {first_err}", []
     return True, detail, []

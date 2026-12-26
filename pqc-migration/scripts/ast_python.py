@@ -18,6 +18,10 @@ _ATTR_CALL_RULES = {
     ("cryptography.hazmat.primitives.asymmetric.dsa", "generate_private_key"): "dsa-keygen",
     ("cryptography.hazmat.primitives.asymmetric.dsa", "generate_parameters"): "dsa-keygen",
     ("cryptography.hazmat.primitives.asymmetric.ed25519", "Ed25519PrivateKey"): "ecc-keygen",
+    ("cryptography.hazmat.primitives.asymmetric.ed25519.Ed25519PrivateKey", "generate"): "ecc-keygen",
+    ("cryptography.hazmat.primitives.asymmetric.ed448.Ed448PrivateKey", "generate"): "ecc-keygen",
+    ("cryptography.hazmat.primitives.asymmetric.x25519.X25519PrivateKey", "generate"): "kex-ecdh",
+    ("cryptography.hazmat.primitives.asymmetric.x448.X448PrivateKey", "generate"): "kex-ecdh",
     ("cryptography.hazmat.primitives.asymmetric.padding", "OAEP"): "rsa-encrypt",
     ("cryptography.hazmat.primitives.asymmetric.padding", "PSS"): "rsa-sign",
     ("Crypto.PublicKey.RSA", "generate"): "rsa-keygen",
@@ -75,6 +79,7 @@ def analyze_python(source):
     hits = []
     edges = []
     seen_hits = set()
+    seen_edges = set()
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -90,7 +95,10 @@ def analyze_python(source):
                     if key not in seen_hits:
                         seen_hits.add(key)
                         hits.append((rid, node.lineno, target))
-                    edges.append((alias.name, target, rid, node.lineno))
+                    edge = (alias.name, target, rid, node.lineno)
+                    if edge not in seen_edges:
+                        seen_edges.add(edge)
+                        edges.append(edge)
         elif isinstance(node, ast.ImportFrom) and node.module:
             for alias in node.names:
                 if alias.name == "*":
@@ -104,7 +112,10 @@ def analyze_python(source):
                     if key not in seen_hits:
                         seen_hits.add(key)
                         hits.append((rid, node.lineno, target))
-                    edges.append((node.module, alias.name, rid, node.lineno))
+                    edge = (node.module, alias.name, rid, node.lineno)
+                    if edge not in seen_edges:
+                        seen_edges.add(edge)
+                        edges.append(edge)
 
     def _expand_dotted(dotted):
         parts = dotted.split(".")
@@ -132,7 +143,10 @@ def analyze_python(source):
             if key not in seen_hits:
                 seen_hits.add(key)
                 hits.append((rid, node.lineno, expanded))
-            edges.append((mod_part, attr_part, rid, node.lineno))
+            edge = (mod_part, attr_part, rid, node.lineno)
+            if edge not in seen_edges:
+                seen_edges.add(edge)
+                edges.append(edge)
 
     string_lines = _collect_string_only_lines(tree)
     hits.sort(key=lambda item: (item[1], item[0]))

@@ -68,6 +68,52 @@ class TestGraphAndRisk(unittest.TestCase):
             self.assertTrue(r_mmd.stdout.startswith("flowchart LR"))
             self.assertIn("DO NOW", r_mmd.stdout)
 
+    def test_info_skipped_github_exposure_versioned_lib_and_mermaid_escape(self):
+        info_hit = {"rule": "crypto-libs", "category": "library", "severity": "INFO",
+                    "confidence": "medium", "path_type": "src", "file": "package.json", "line": 1}
+        ci_hit = {"rule": "codesign", "category": "signature", "severity": "MEDIUM",
+                  "confidence": "high", "path_type": "infra", "file": ".github/workflows/ci.yml", "line": 10}
+        self.assertEqual(graph.score_finding(info_hit)["bucket"], "SKIPPED")
+        self.assertEqual(graph.score_finding(ci_hit)["exposure"], "application")
+
+        rendered = graph.render_mermaid({
+            "nodes": [{"id": "file:a.py", "label": "a.py"}],
+            "edges": [{"from": "file:a.py", "to": "file:a.py", "relation": "imports_crypto", "symbol": 'foo"bar'}],
+        })
+        self.assertIn("foo#quot;bar", rendered)
+
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "go.sum"), "w", encoding="utf-8") as fh:
+                fh.write("golang.org/x/crypto v0.32.0 h1:x=\n")
+            g = graph.build_graph([], d, 1)
+            lib_ids = [n["id"] for n in g["nodes"] if n["kind"] == "library"]
+            self.assertEqual(lib_ids, ["lib:golang:golang.org/x/crypto@v0.32.0"])
+
+    def test_graph_traversal_and_mermaid_injection_blocked(self):
+        with tempfile.TemporaryDirectory() as outer:
+            repo = os.path.join(outer, "repo")
+            os.makedirs(repo)
+            with open(os.path.join(outer, "outside.py"), "w", encoding="utf-8") as fh:
+                fh.write("from cryptography.hazmat.primitives.asymmetric import rsa\nrsa.generate_private_key(65537, 2048)\n")
+            edges = graph._collect_python_edges(repo, [{"file": "../outside.py"}], set())
+            self.assertEqual(edges, [])
+
+        rendered = graph.render_mermaid({
+            "nodes": [
+                {"id": "file:a-b.py", "label": "a-b.py"},
+                {"id": "file:a_b.py", "label": 'a_b.py"]\nclick x "javascript:alert(1)"'},
+            ],
+            "edges": [
+                {"from": "file:a-b.py", "to": "file:a_b.py", "relation": "imports_crypto", "symbol": "foo\n--> bar"},
+            ],
+        })
+        node_lines = [ln.strip() for ln in rendered.splitlines() if ln.strip().endswith('"]')]
+        self.assertEqual(len(node_lines), 2)
+        node_ids = [ln.split("[", 1)[0] for ln in node_lines]
+        self.assertEqual(len(set(node_ids)), 2)
+        self.assertEqual(len(rendered.splitlines()), 4)
+        self.assertNotIn('click x "', rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
