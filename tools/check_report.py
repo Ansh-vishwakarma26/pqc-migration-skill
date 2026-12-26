@@ -54,10 +54,32 @@ _SECRET_LEAK_RXS = (
         "private key header",
         re.compile(
             r"(?:-----BEGIN (?:RSA |EC |DSA |ENCRYPTED |OPENSSH )?PRIVATE KEY-----"
-            r"|-----BEGIN PGP PRIVATE KEY BLOCK-----)(?!\s*\[content hidden\])"
+            r"|-----BEGIN PGP PRIVATE KEY BLOCK-----)(?!\s*(?:\[content hidden\]|\[REDACTED\]))"
         ),
     ),
 )
+
+
+_QUANTUM_SAFE_RX = re.compile(r"\bquantum-safe\b")
+_NEGATED_QS_PREFIX_RX = re.compile(
+    r"(?:\bnot|\bnever|\bisn['\u2019]t|\baren['\u2019]t|\bcannot\s+be\s+(?:called|considered|claimed)|\bcan['\u2019]t\s+be\s+(?:called|considered|claimed))\s+[\"'`]*$"
+)
+
+
+def _find_banned_phrases(text):
+    """Return list of banned-phrase error strings, allowing negated 'quantum-safe'."""
+    low = text.lower()
+    errors = []
+    for phrase in BANNED_PHRASES:
+        if phrase == "quantum-safe":
+            for m in _QUANTUM_SAFE_RX.finditer(low):
+                prefix = low[max(0, m.start() - 40):m.start()]
+                if not _NEGATED_QS_PREFIX_RX.search(prefix):
+                    errors.append(f"banned phrase found: {phrase!r}")
+                    break
+        elif phrase in low:
+            errors.append(f"banned phrase found: {phrase!r}")
+    return errors
 
 
 def _has_action_plan_table(text):
@@ -78,10 +100,7 @@ def _has_action_plan_table(text):
 def validate_full_report(text):
     """Return a list of error strings for a full pqc-report-full.md report."""
     errors = []
-    low = text.lower()
-    for phrase in BANNED_PHRASES:
-        if phrase in low:
-            errors.append(f"banned phrase found: {phrase!r}")
+    errors.extend(_find_banned_phrases(text))
 
     for lineno, line in enumerate(text.splitlines(), 1):
         code = _strip_inline_comment(line)
@@ -106,10 +125,7 @@ def validate_report(text):
     if len(lines) > MAX_REPORT_LINES:
         errors.append(f"report has {len(lines)} lines (max {MAX_REPORT_LINES})")
 
-    low = text.lower()
-    for phrase in BANNED_PHRASES:
-        if phrase in low:
-            errors.append(f"banned phrase found: {phrase!r}")
+    errors.extend(_find_banned_phrases(text))
 
     if not re.search(r"\d+\s+findings\s+in\s+`?pqc-report-full\.md`?", text):
         errors.append("missing '<N> findings in pqc-report-full.md' reference")
